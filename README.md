@@ -1,4 +1,4 @@
-# TsubasaLink（翼链）
+# TsubasaLink
 
 **导入 `tsubasa://` 链接即用的 Windows 客户端**：服务端部署 [tsubasa](https://github.com/AFK-in-RL/tsubasa)（新一代 UDP 隧道协议）后生成链接，客户端粘贴导入、一键连接——不需要手工配置，也不需要编译任何内核。
 
