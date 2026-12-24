@@ -1,0 +1,9 @@
+# 大文件与本地工具不入库（官方发布包 / 上游源码克隆 / 本地 SDK / 构建产物）
+downloads/
+upstream/
+tools/dotnet8/
+publish/
+**/bin/
+**/obj/
+*.user
+.vs/

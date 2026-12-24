@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>TsubasaLink</AssemblyName>
+    <RootNamespace>TsubasaLink</RootNamespace>
+    <AssemblyTitle>翼链 TsubasaLink</AssemblyTitle>
+    <Product>TsubasaLink</Product>
+    <Version>0.1.0</Version>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- 只带中英文资源，砍掉其余语言目录 -->
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- 捆绑的官方内核 (PolyForm 再分发要求随附 LICENSE/NOTICE)。
+       注意: 源码目录 Core\ 与运行时 core\ 大小写易混（Windows 不区分大小写），
+       故 payload 放在解决方案级目录，用 Link 映射到输出的 core\。 -->
+  <ItemGroup>
+    <Content Include="..\..\payload\*.*" Link="core\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,123 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace TsubasaLink.Core;
+
+public enum CoreMode { Tun, Socks }
+
+/// <summary>
+/// 官方内核 yamabiko.exe 的生命周期管理。
+/// TUN 模式经 ShellExecute "runas" 以管理员启动（UAC），本程序本身保持非提权，
+/// 通过内核的本地控制面 (127.0.0.1 HTTP) 与之通信；SOCKS 模式直接启动。
+/// </summary>
+public sealed class YamabikoProcess : IDisposable
+{
+    private Process? _proc;
+
+    /// <summary>内核进程退出时触发（参数为退出码）。</summary>
+    public event Action<int>? CoreExited;
+
+    public bool IsRunning => _proc is { HasExited: false };
+    public int Pid => _proc?.Id ?? 0;
+
+    /// <summary>
+    /// 启动内核。TUN 模式触发 UAC；用户取消提权返回 false，错误经 message 带出。
+    /// </summary>
+    public bool Start(string configPath, CoreMode mode, string logPath, out string message)
+    {
+        message = "";
+        if (!AppPaths.CorePresent)
+        {
+            message = $"找不到内核 {AppPaths.CoreExe}";
+            return false;
+        }
+        if (mode == CoreMode.Tun && !AppPaths.WintunPresent)
+        {
+            message = $"缺少 {AppPaths.WintunDll}（TUN 模式必需，应与内核同目录）";
+            return false;
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = AppPaths.CoreExe,
+            Arguments = $"-config {Quote(configPath)} -log {Quote(logPath)}",
+            WorkingDirectory = AppPaths.CoreDir,
+        };
+        if (mode == CoreMode.Tun)
+        {
+            psi.UseShellExecute = true;
+            psi.Verb = "runas"; // UAC：创建 Wintun 适配器与路由需要管理员
+        }
+        else
+        {
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+        }
+
+        try
+        {
+            _proc?.Dispose();
+            _proc = Process.Start(psi);
+            if (_proc == null) { message = "内核启动失败"; return false; }
+            _proc.EnableRaisingEvents = true;
+            _proc.Exited += (_, _) =>
+            {
+                int code = 0;
+                try { code = _proc.ExitCode; } catch { }
+                CoreExited?.Invoke(code);
+            };
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            // 1223 = 用户在 UAC 弹窗点了“否”
+            message = ex.NativeErrorCode == 1223
+                ? "已取消管理员授权（TUN 全局模式需要提权；或在设置里改用 SOCKS 代理模式）"
+                : $"内核启动失败：{ex.Message}";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            message = $"内核启动失败：{ex.Message}";
+            return false;
+        }
+    }
+
+    /// <summary>尽力终止：先走控制面 POST /quit（内核会自清理适配器与路由）。</summary>
+    public async Task<bool> StopAsync(Func<Task<bool>> requestQuit, int gracefulMs = 8000)
+    {
+        if (_proc == null || _proc.HasExited) return true;
+        try { await requestQuit(); } catch { }
+
+        try
+        {
+            if (!_proc.WaitForExit(gracefulMs))
+            {
+                // 非提权的本进程杀不掉提权内核；SOCKS 模式可以。
+                try { _proc.Kill(true); } catch { /* TUN 提权进程预期内失败 */ }
+                return _proc.WaitForExit(2000);
+            }
+            return true;
+        }
+        catch
+        {
+            return _proc.HasExited;
+        }
+    }
+
+    /// <summary>读取内核日志尾部（进程快速崩溃时向用户展示原因）。</summary>
+    public static string TailLog(int lines = 12)
+    {
+        try
+        {
+            if (!File.Exists(AppPaths.CoreLogPath)) return "";
+            var all = File.ReadAllLines(AppPaths.CoreLogPath, Encoding.UTF8);
+            return string.Join(Environment.NewLine, all.TakeLast(lines)).Trim();
+        }
+        catch { return ""; }
+    }
+
+    private static string Quote(string p) => $"\"{p}\"";
+
+    public void Dispose() => _proc?.Dispose();
+}
