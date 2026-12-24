@@ -13,15 +13,15 @@
 **方式 A：一键命令**（脚本已托管在 GitHub，推荐）
 
 ```bash
-sudo bash <(curl -sSL https://raw.githubusercontent.com/<你的GitHub用户名>/TsubasaLink/main/server/deploy-tsubasa.sh)
+sudo bash <(curl -sSL https://raw.githubusercontent.com/mark-ivan/TsubasaLink/main/server/deploy-tsubasa.sh)
 ```
 
 带参数的一键命令（多客户端 / 端口范围 / QUIC 伪装）：
 
 ```bash
-sudo bash <(curl -sSL …/deploy-tsubasa.sh) --peers 3
-sudo bash <(curl -sSL …/deploy-tsubasa.sh) --port 15300-15307
-sudo bash <(curl -sSL …/deploy-tsubasa.sh) --look-site www.bing.com
+sudo bash <(curl -sSL https://raw.githubusercontent.com/mark-ivan/TsubasaLink/main/server/deploy-tsubasa.sh) --peers 3
+sudo bash <(curl -sSL https://raw.githubusercontent.com/mark-ivan/TsubasaLink/main/server/deploy-tsubasa.sh) --port 15300-15307
+sudo bash <(curl -sSL https://raw.githubusercontent.com/mark-ivan/TsubasaLink/main/server/deploy-tsubasa.sh) --look-site www.bing.com
 ```
 
 **方式 B：手动上传**
