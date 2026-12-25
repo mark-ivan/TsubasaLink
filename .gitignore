@@ -9,3 +9,6 @@ publish/
 .vs/
 tools/gh/
 push_out.txt
+*.zip
+p.txt
+push_out.txt
