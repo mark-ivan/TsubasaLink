@@ -12,3 +12,10 @@ push_out.txt
 *.zip
 p.txt
 push_out.txt
+android/app/local.properties
+android/app/app/build/
+android/app/build/
+android/app/.gradle/
+android/app/app/libs/yamabiko.aar
+android/*.apk
+android/app/build.log
