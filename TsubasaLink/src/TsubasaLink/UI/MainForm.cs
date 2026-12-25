@@ -32,6 +32,15 @@ public sealed class MainForm : Form
     private readonly Label _lblProto = new();
     private readonly Button _btnOpenDir = new();
     private readonly Button _btnOpenLog = new();
+    // Panel parity with the tray menu
+    private readonly Button _btnModeTun = new();
+    private readonly Button _btnModeSocks = new();
+    private readonly Button _btnSubUpd = new();
+    private readonly Button _btnQuit = new();
+    private string? _selectedName;
+    private string _listFp = "";
+
+    private static readonly Font BaseBold = new(Theme.Base.FontFamily, Theme.Base.Size, FontStyle.Bold);
 
     public MainForm(TrayContext ctx)
     {
@@ -69,8 +78,18 @@ public sealed class MainForm : Form
         _btnToggle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _btnToggle.Click += async (_, _) =>
         {
-            if (_ctx.State == AppState.Connected) await _ctx.StopAsync();
-            else await _ctx.ConnectAsync();
+            if (_ctx.State is AppState.Connected or AppState.Stopping) { await _ctx.StopAsync(); }
+            else
+            {
+                // Idle + a different row selected: connect THAT node.
+                if (_ctx.State == AppState.Idle
+                    && _selectedName is { } sel && sel != _ctx.ActiveNode?.Name
+                    && _ctx.Nodes.Any(n => n.Name == sel))
+                {
+                    await _ctx.UseNodeAsync(sel);
+                }
+                await _ctx.ConnectAsync();
+            }
             OnExternalChange();
         };
         hero.Controls.AddRange(new Control[] { _lblState, _lblWaiting, _lblModeChip, _btnToggle });
@@ -115,24 +134,48 @@ public sealed class MainForm : Form
         _lblTitle.AutoSize = true;
         _lblTitle.Location = new Point(28, 22);
         _lblTitle.Text = "Nodes";
+        // Mode segment (mirrors the tray's mode radios)
+        Theme.Button(_btnModeTun);
+        _btnModeTun.Text = "TUN Global";
+        _btnModeTun.Size = new Size(170, 44);
+        _btnModeTun.Location = new Point(160, 14);
+        Theme.Button(_btnModeSocks);
+        _btnModeSocks.Text = "SOCKS Proxy";
+        _btnModeSocks.Size = new Size(170, 44);
+        _btnModeSocks.Location = new Point(338, 14);
+        _btnModeTun.Click += async (_, _) => { await _ctx.SetModeAsync("tun"); OnExternalChange(); };
+        _btnModeSocks.Click += async (_, _) => { await _ctx.SetModeAsync("socks"); OnExternalChange(); };
+
         Theme.Button(_btnProbe);
         _btnProbe.Text = "Probe";
         _btnProbe.Size = new Size(118, 44);
         Theme.Button(_btnImport);
         _btnImport.Text = "Import…";
         _btnImport.Size = new Size(118, 44);
+        Theme.Button(_btnSubUpd);
+        _btnSubUpd.Text = "Update Sub";
+        _btnSubUpd.Size = new Size(140, 44);
         Theme.Button(_btnSettings);
         _btnSettings.Text = "Settings…";
         _btnSettings.Size = new Size(118, 44);
-        _btnProbe.Location = new Point(ClientSize.Width - 396, 14);
-        _btnImport.Location = new Point(ClientSize.Width - 268, 14);
+        _btnProbe.Location = new Point(ClientSize.Width - 540, 14);
+        _btnImport.Location = new Point(ClientSize.Width - 414, 14);
+        _btnSubUpd.Location = new Point(ClientSize.Width - 288, 14);
         _btnSettings.Location = new Point(ClientSize.Width - 140, 14);
-        foreach (var b in new[] { _btnProbe, _btnImport, _btnSettings })
+        foreach (var b in new[] { _btnProbe, _btnImport, _btnSubUpd, _btnSettings })
             b.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _btnProbe.Click += async (_, _) => await ProbeAsync();
         _btnImport.Click += (_, _) => _ctx.OpenImport();
+        _btnSubUpd.Click += async (_, _) =>
+        {
+            var (added, err) = await _ctx.RefreshSubscriptionAsync();
+            _ctx.Balloon(err.Length > 0 ? err : $"Subscription updated: {added} new node(s)",
+                err.Length > 0 ? ToolTipIcon.Error : ToolTipIcon.Info);
+            OnExternalChange();
+        };
         _btnSettings.Click += (_, _) => _ctx.OpenSettings();
-        toolbar.Controls.AddRange(new Control[] { _lblTitle, _btnProbe, _btnImport, _btnSettings });
+        toolbar.Controls.AddRange(new Control[] { _lblTitle, _btnModeTun, _btnModeSocks,
+            _btnProbe, _btnImport, _btnSubUpd, _btnSettings });
 
         // ── Node table (OwnerDraw dark) ───────────────────────────────────
         var lvWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 2, 16, 6), BackColor = Theme.Bg };
@@ -152,6 +195,12 @@ public sealed class MainForm : Form
         _lv.Columns.Add("Features", 240);
         _lv.Columns.Add("Latency", 110);
         _lv.DoubleClick += async (_, _) => await UseSelectedAsync();
+        _lv.SelectedIndexChanged += (_, _) =>
+        {
+            _selectedName = _lv.SelectedItems.Count > 0 && _lv.SelectedItems[0].Tag is TsubasaNode n
+                ? n.Name : null;
+            UpdateDynamicLabels();
+        };
         _lv.Resize += (_, _) => StretchFeaturesColumn();
 
         _lv.DrawColumnHeader += (s, e) =>
@@ -165,7 +214,7 @@ public sealed class MainForm : Form
         _lv.DrawItem += (s, e) =>
         {
             bool sel = (e.State & ListViewItemStates.Selected) != 0;
-            using var b = new SolidBrush(sel ? Theme.AccentDim : Theme.Surface);
+            using var b = new SolidBrush(sel ? Theme.Accent : Theme.Surface);
             e.Graphics.FillRectangle(b, e.Bounds);
         };
         _lv.DrawSubItem += (s, e) =>
@@ -173,7 +222,7 @@ public sealed class MainForm : Form
             bool sel = (e.ItemState & ListViewItemStates.Selected) != 0;
             // Hot-tracking / partial invalidation repaints single cells without
             // DrawItem — each cell must paint its own background or text smears.
-            using (var bg = new SolidBrush(sel ? Theme.AccentDim : Theme.Surface))
+            using (var bg = new SolidBrush(sel ? Theme.Accent : Theme.Surface))
                 e.Graphics.FillRectangle(bg, e.Bounds);
             string txt = e.SubItem?.Text ?? "";
             Color fore = Theme.Text;
@@ -194,7 +243,8 @@ public sealed class MainForm : Form
                     fore = sel ? Color.White : Theme.TextDim;
                     break;
             }
-            TextRenderer.DrawText(e.Graphics, txt, Theme.Base,
+            TextRenderer.DrawText(e.Graphics, txt,
+                sel && e.ColumnIndex == 1 ? BaseBold : Theme.Base,
                 Theme.Pad(e.Bounds), fore,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
@@ -243,7 +293,13 @@ public sealed class MainForm : Form
         _btnOpenLog.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
         _btnOpenLog.Click += (_, _) => System.Diagnostics.Process.Start(
             "explorer.exe", $"/select,\"{AppPaths.CoreLogPath}\"");
-        bottom.Controls.AddRange(new Control[] { _lblProto, _btnOpenDir, _btnOpenLog });
+        Theme.Button(_btnQuit, subtle: true);
+        _btnQuit.Text = "Quit";
+        _btnQuit.Size = new Size(100, 36);
+        _btnQuit.Location = new Point(ClientSize.Width - 452, 12);
+        _btnQuit.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        _btnQuit.Click += async (_, _) => await _ctx.ExitAppAsync();
+        bottom.Controls.AddRange(new Control[] { _lblProto, _btnQuit, _btnOpenDir, _btnOpenLog });
 
         // Dock: Fill goes in first, then the strips
         Controls.Add(lvWrap);
@@ -253,6 +309,17 @@ public sealed class MainForm : Form
         Controls.Add(bottom);
 
         Load += (_, _) => { OnExternalChange(); StretchFeaturesColumn(); };
+    }
+
+    /// <summary>Demo hook: select a non-active row to show selection styling in screenshots.</summary>
+    public void DemoSelectSecondRow()
+    {
+        if (_lv.Items.Count > 1)
+        {
+            _lv.Items[1].Selected = true;
+            _lv.Items[1].Focused = true;
+            _lv.Focus();
+        }
     }
 
     /// <summary>Let the Features column absorb any leftover width.</summary>
@@ -317,14 +384,7 @@ public sealed class MainForm : Form
         _lblWaiting.Visible = waiting;
         if (waiting) _lblWaiting.Text = "Waiting: " + w!.WaitingProblem;
 
-        _btnToggle.Text = st switch
-        {
-            AppState.Connected => "Disconnect",
-            AppState.Connecting => "…",
-            AppState.Stopping => "…",
-            _ => "Connect",
-        };
-        _btnToggle.Enabled = !_ctx.IsBusy;
+        UpdateDynamicLabels();
         _btnProbe.Enabled = st == AppState.Connected;
 
         // Metric cards
@@ -348,7 +408,38 @@ public sealed class MainForm : Form
                 : "tsubasa:// not associated (enable in Settings…)")
             + (w?.Version.Length > 0 ? " · core " + w.Version : "");
 
-        RebuildList();
+        // Rebuild only when the node set actually changed — the 2s status
+        // poll used to wipe the row selection every tick.
+        string fp = string.Join("|", _ctx.Nodes.Select(n => n.Name + "=" + n.RawUri));
+        if (fp != _listFp)
+        {
+            _listFp = fp;
+            RebuildList();
+        }
+    }
+
+    /// <summary>Hero button and mode segment, refreshed on state and selection changes.</summary>
+    private void UpdateDynamicLabels()
+    {
+        var st = _ctx.State;
+        bool selTarget = st == AppState.Idle
+            && _selectedName is { } sel
+            && sel != _ctx.ActiveNode?.Name
+            && _ctx.Nodes.Any(n => n.Name == sel);
+        _btnToggle.Text = st switch
+        {
+            AppState.Connected => "Disconnect",
+            AppState.Connecting => "…",
+            AppState.Stopping => "…",
+            _ => selTarget ? "Connect → " + _selectedName : "Connect",
+        };
+        _btnToggle.Enabled = !_ctx.IsBusy;
+
+        bool tun = _ctx.Settings.IsTun;
+        _btnModeTun.BackColor = tun ? Theme.AccentDim : Theme.Surface;
+        _btnModeTun.ForeColor = tun ? Color.White : Theme.TextDim;
+        _btnModeSocks.BackColor = !tun ? Theme.AccentDim : Theme.Surface;
+        _btnModeSocks.ForeColor = !tun ? Color.White : Theme.TextDim;
     }
 
     void RebuildList()

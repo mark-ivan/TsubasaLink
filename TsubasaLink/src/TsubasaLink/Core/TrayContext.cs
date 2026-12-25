@@ -54,7 +54,11 @@ public sealed class TrayContext : ApplicationContext
         StartPipeServer();
 
         // 调试：直接展示某个窗体（UI 截图/走查用）
-        if (demoMode == "main") OpenMainForm();
+        if (demoMode == "main")
+        {
+            OpenMainForm();
+            _sync.Post(_ => _mainForm?.DemoSelectSecondRow(), null);
+        }
         else if (demoMode == "import") new ImportForm(this).Show();
         else if (demoMode == "settings") new SettingsForm(this).Show();
 
@@ -450,8 +454,8 @@ public sealed class TrayContext : ApplicationContext
 
         var miModeTun = new ToolStripMenuItem("TUN Global (needs admin)") { Name = "mode_tun" };
         var miModeSocks = new ToolStripMenuItem("SOCKS Proxy (no admin)") { Name = "mode_socks" };
-        miModeTun.Click += (_, _) => SetMode("tun");
-        miModeSocks.Click += (_, _) => SetMode("socks");
+        miModeTun.Click += async (_, _) => await SetModeAsync("tun");
+        miModeSocks.Click += async (_, _) => await SetModeAsync("socks");
         var sep1 = new ToolStripSeparator();
 
         var miNodes = new ToolStripMenuItem("Nodes(&N)") { Name = "nodes" };
@@ -489,7 +493,7 @@ public sealed class TrayContext : ApplicationContext
         _tray.DoubleClick += (_, _) => OpenMainForm();
     }
 
-    private async void SetMode(string mode)
+    public async Task SetModeAsync(string mode)
     {
         if (Settings.Mode == mode) return;
         Settings.Mode = mode;
@@ -549,6 +553,8 @@ public sealed class TrayContext : ApplicationContext
     {
         _tray?.ShowBalloonTip(ms, "TsubasaLink", msg, icon);
     }
+
+    public Task ExitAppAsync() => ExitAsync();
 
     private async Task ExitAsync()
     {
