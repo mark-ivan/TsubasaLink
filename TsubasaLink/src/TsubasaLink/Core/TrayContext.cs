@@ -378,6 +378,7 @@ public sealed class TrayContext : ApplicationContext
     {
         if (_mainForm is { IsDisposed: false })
         {
+            _mainForm.CenterOnScreen();   // re-show centered on the current screen
             _mainForm.Show();
             _mainForm.Activate();
             if (_mainForm.WindowState == FormWindowState.Minimized)

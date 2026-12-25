@@ -10,6 +10,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+
         // ── --demo <main|import|settings>：直接展示窗体（UI 走查/截图）──────
         string? demo = null;
         for (int i = 0; i < args.Length; i++)

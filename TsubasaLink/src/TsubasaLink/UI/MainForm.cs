@@ -224,6 +224,10 @@ public sealed class MainForm : Form
             _selectedName = _lv.SelectedItems.Count > 0 && _lv.SelectedItems[0].Tag is TsubasaNode n
                 ? n.Name : null;
             UpdateDynamicLabels();
+            // Selection changes trigger partial-region repaints where DrawItem
+            // can repaint the row bg without DrawSubItem firing per cell —
+            // forcing a full repaint keeps bg and text in one pass.
+            _lv.Invalidate();
         };
         _lv.Resize += (_, _) => StretchFeaturesColumn();
 
@@ -404,7 +408,18 @@ public sealed class MainForm : Form
         Controls.Add(actionStrip);
         Controls.Add(bottom);
 
-        Load += (_, _) => { OnExternalChange(); StretchFeaturesColumn(); };
+        Load += (_, _) =>
+        {
+            OnExternalChange();
+            StretchFeaturesColumn();
+        };
+    }
+
+    /// <summary>Center the window on the current screen (called on every tray re-show).</summary>
+    public void CenterOnScreen()
+    {
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);
     }
 
     /// <summary>Demo hook: select a non-active row to show selection styling in screenshots.</summary>
@@ -623,7 +638,8 @@ public sealed class MainForm : Form
             var item = new ListViewItem(act?.Name == n.Name ? "●" : "")
             {
                 Tag = n,
-                UseItemStyleForSubItems = true,
+                // per-subitem drawing: never let the control skip cell events
+                UseItemStyleForSubItems = false,
             };
             item.SubItems.Add(n.Name);
             item.SubItems.Add(n.Server);
