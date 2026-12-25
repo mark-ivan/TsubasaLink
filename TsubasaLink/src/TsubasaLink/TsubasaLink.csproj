@@ -9,6 +9,7 @@
     <AssemblyName>TsubasaLink</AssemblyName>
     <RootNamespace>TsubasaLink</RootNamespace>
     <AssemblyTitle>TsubasaLink</AssemblyTitle>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>TsubasaLink</Product>
     <Version>0.1.3</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>

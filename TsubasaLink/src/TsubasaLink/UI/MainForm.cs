@@ -58,6 +58,13 @@ public sealed class MainForm : Form
         MinimumSize = new Size(900, 640);
         Theme.Window(this);
         AutoScaleMode = AutoScaleMode.None;
+        // window/taskbar icon from the exe (same design as the tray icon)
+        try
+        {
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(
+                Environment.ProcessPath ?? AppPaths.BaseDir + "TsubasaLink.exe")!;
+        }
+        catch { }
 
         // Fill most of the working area (with a sane floor for small screens)
         var wa = Screen.FromControl(this).WorkingArea;
