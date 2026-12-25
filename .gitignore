@@ -8,3 +8,4 @@ publish/
 *.user
 .vs/
 tools/gh/
+push_out.txt
