@@ -47,4 +47,4 @@ Requires the .NET 8 SDK. The bundled core (`payload/`) is the official yamabiko 
 
 ## License
 
-PolyForm Noncommercial 1.0.0 (both this app and the bundled core) — free for noncommercial use; commercial use requires a separate license from the upstream author. The tsubasa handshake is upstream-designed and not third-party audited; treat it as a private-link transport.
+PolyForm Noncommercial 1.0.0 (both this app and the bundled core) — free for noncommercial use; commercial use requires a separate license from the upstream author. The tsubasa handshake is upstream-designed and not third-party audited; treat it as a private-link transport. WinDivert 2.2.2 (LGPL-3.0, `core\WinDivert-LICENSE`) is bundled unmodified for fake-TCP fallback.
