@@ -99,8 +99,10 @@ public static class TomlConfig
         return sb.ToString();
     }
 
-    static bool IsUdpish(string transport) =>
-        transport is "udp" or "faketcp-auto";
+    // Multi-path sockets are UDP-only: yamabiko rejects paths>1 with any
+    // transport other than plain udp ("several paths need the UDP transport,
+    // not auto"), so a faketcp-auto node simply leaves paths at the default 1.
+    static bool IsUdpish(string transport) => transport == "udp";
 
     /// <summary>TOML 基本字符串转义。</summary>
     static string Tq(string v)
