@@ -28,12 +28,8 @@ The script installs the official core, enables a systemd service, and prints you
 
 | Mode | Note |
 |---|---|
-| TUN Global (default) | All traffic through the tunnel, built-in CN-direct routing |
+| TUN Global (default) | All traffic through the tunnel |
 | SOCKS5/HTTP | No admin; point apps at `127.0.0.1:1080` |
-
-Enable **Settings → Associate tsubasa:// protocol** to import links by clicking them in the browser.
-
-Logs: `%APPDATA%\TsubasaLink\logs\core.log` · Data: `%APPDATA%\TsubasaLink\`
 
 ## Link format
 
