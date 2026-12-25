@@ -227,7 +227,14 @@ public sealed class TrayContext : ApplicationContext
             await StopCoreOnlyAsync();
             State = AppState.Idle;
             string tail = YamabikoProcess.TailLog(6);
-            Balloon("Core not ready" + (tail.Length > 0 ? "\n" + tail : ""), ToolTipIcon.Error, 6000);
+            // yamabiko assigns the adapter address by spawning netsh.exe;
+            // unsigned core + AV (360/Huorong/etc.) HIPS commonly blocks that spawn.
+            string hint = tail.Contains("Access is denied", StringComparison.OrdinalIgnoreCase)
+                && tail.Contains("netsh", StringComparison.OrdinalIgnoreCase)
+                ? "\n\n→ Your antivirus (360/Huorong etc.) likely blocked the core's netsh call. " +
+                  "Add core\\yamabiko.exe to the AV trust list and retry."
+                : "";
+            Balloon("Core not ready" + (tail.Length > 0 ? "\n" + tail : "") + hint, ToolTipIcon.Error, 8000);
             UpdateMenu();
             RefreshMainForm();
             return;
