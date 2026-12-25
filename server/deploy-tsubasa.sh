@@ -30,6 +30,7 @@ deploy-tsubasa.sh — Tsubasa 服务端一键部署（Linux VPS，root）
   sudo bash deploy-tsubasa.sh --password '长随机密码'
   sudo bash deploy-tsubasa.sh --look-site www.bing.com   # 对外伪装成访问该站的 QUIC
   sudo bash deploy-tsubasa.sh --version 310.34 # 固定版本（默认自动取最新）
+  sudo bash deploy-tsubasa.sh --faketcp       # 服务端同时监听 UDP + fake-TCP
 
 参数:
   --port PORT        UDP 监听端口，单端口如 15300，或范围如 15300-15307
@@ -37,6 +38,7 @@ deploy-tsubasa.sh — Tsubasa 服务端一键部署（Linux VPS，root）
   --peers N          生成 N 个独立客户端（1-64），各自密码与隧道地址
   --look-site SITE   服务器对外呈现为 Chrome 访问 SITE 的 QUIC 流量
   --version VER      指定 tsubasa 内核版本
+  --faketcp          服务端 -transport auto：同时监听 UDP 和 fake-TCP
 
 产出:
   /usr/local/bin/tsubasa-tun        官方内核（SHA256 校验）
@@ -52,6 +54,7 @@ PORT="15300"
 PASSWORD=""
 PEERS=0
 LOOK_SITE=""
+FAKETCP=0
 VERSION="$(curl -fsS --max-time 30 https://api.github.com/repos/AFK-in-RL/tsubasa/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -1 | cut -d'"' -f4 | sed 's/^v//')"
 TUN_NET="10.9.0.1/24"
 
@@ -61,6 +64,7 @@ while [ $# -gt 0 ]; do
     --password)  PASSWORD="${2:?}"; shift 2 ;;
     --peers)     PEERS="${2:?}"; shift 2 ;;
     --look-site) LOOK_SITE="${2:?}"; shift 2 ;;
+    --faketcp)    FAKETCP=1; shift ;;
     --version)   VERSION="${2:?}"; shift 2 ;;
     -h|--help)   show_help; exit 0 ;;
     *) echo "未知参数 $1（--help 看用法）" >&2; exit 2 ;;
@@ -100,6 +104,11 @@ mkdir -p /etc/tsubasa
 
 FLAGS="-mode server -listen :$PORT -tun-addr $TUN_NET -gateway -fec -obfs -streams"
 LINK_EXTRA=""
+
+# --faketcp: 服务端 -transport auto = 同时监听 UDP + fake-TCP（供 UDP 被丢弃的线路使用）
+if [ "$FAKETCP" = "1" ]; then
+  FLAGS="$FLAGS -transport auto"
+fi
 
 if [ "$PEERS" -gt 0 ]; then
   [ "$PEERS" -le 64 ] || { echo "peers 上限 64" >&2; exit 1; }
