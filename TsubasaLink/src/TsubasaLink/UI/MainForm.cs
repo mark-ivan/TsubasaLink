@@ -171,6 +171,10 @@ public sealed class MainForm : Form
         _lv.DrawSubItem += (s, e) =>
         {
             bool sel = (e.ItemState & ListViewItemStates.Selected) != 0;
+            // Hot-tracking / partial invalidation repaints single cells without
+            // DrawItem — each cell must paint its own background or text smears.
+            using (var bg = new SolidBrush(sel ? Theme.AccentDim : Theme.Surface))
+                e.Graphics.FillRectangle(bg, e.Bounds);
             string txt = e.SubItem?.Text ?? "";
             Color fore = Theme.Text;
             switch (e.ColumnIndex)

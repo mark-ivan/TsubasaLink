@@ -47,6 +47,7 @@ public sealed class YamabikoProcess : IDisposable
         {
             psi.UseShellExecute = true;
             psi.Verb = "runas"; // UAC：创建 Wintun 适配器与路由需要管理员
+            psi.WindowStyle = ProcessWindowStyle.Hidden; // 不让控制台窗口冒出来
         }
         else
         {
@@ -66,6 +67,19 @@ public sealed class YamabikoProcess : IDisposable
                 try { code = _proc.ExitCode; } catch { }
                 CoreExited?.Invoke(code);
             };
+            if (mode == CoreMode.Tun && _proc.Id > 0)
+            {
+                // 提权的控制台应用有时仍会短暂弹出窗口：持续数秒隐藏该进程的所有窗口
+                int pid = _proc.Id;
+                _ = Task.Run(async () =>
+                {
+                    for (int i = 0; i < 20; i++)
+                    {
+                        try { HideWindowsOf(pid); } catch { }
+                        await Task.Delay(300);
+                    }
+                });
+            }
             return true;
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -115,6 +129,33 @@ public sealed class YamabikoProcess : IDisposable
             return string.Join(Environment.NewLine, all.TakeLast(lines)).Trim();
         }
         catch { return ""; }
+    }
+
+    // ── 隐藏提权核心的控制台窗口 ─────────────────────────────────────────────
+
+    private delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr h);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindowAsync(IntPtr h, int cmd);
+
+    private static void HideWindowsOf(int pid)
+    {
+        EnumWindows((h, _) =>
+        {
+            GetWindowThreadProcessId(h, out uint wpid);
+            if (wpid == (uint)pid && IsWindowVisible(h))
+                ShowWindowAsync(h, 0 /* SW_HIDE */);
+            return true;
+        }, IntPtr.Zero);
     }
 
     private static string Quote(string p) => $"\"{p}\"";

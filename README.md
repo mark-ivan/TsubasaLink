@@ -4,12 +4,16 @@ Windows client for the [tsubasa](https://github.com/AFK-in-RL/tsubasa) tunnel: p
 
 ## Server (Linux VPS, root)
 
-The repo is private, so upload the script yourself:
+Install:
 
 ```bash
-scp server/deploy-tsubasa.sh root@YOUR-VPS:/root/
-ssh root@YOUR-VPS
-sudo bash deploy-tsubasa.sh
+sudo bash <(curl -sSL https://raw.githubusercontent.com/mark-ivan/TsubasaLink/main/server/deploy-tsubasa.sh)
+```
+
+Uninstall:
+
+```bash
+sudo systemctl disable --now tsubasa-tun && sudo rm -f /etc/systemd/system/tsubasa-tun.service && sudo rm -rf /etc/tsubasa /usr/local/bin/tsubasa-tun && sudo systemctl daemon-reload
 ```
 
 Options: `--peers 3` (one link per client) · `--port 15300-15307` (client auto-picks the best flows) · `--look-site www.bing.com` (QUIC disguise) · `--password '...'` (auto-generated if omitted)
