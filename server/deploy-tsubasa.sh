@@ -153,9 +153,12 @@ AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 DeviceAllow=/dev/net/tun rw
 NoNewPrivileges=yes
+# NOTE: no RestrictAddressFamilies here on purpose — the TUN/gateway code
+# needs AF_NETLINK to configure the adapter (an earlier revision shipped
+# AF_INET AF_INET6 only, which made "ip addr add" fail with
+# "Cannot open netlink socket" and crash-looped the service).
 ProtectHome=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6
 RestrictNamespaces=yes
 LockPersonality=yes
 

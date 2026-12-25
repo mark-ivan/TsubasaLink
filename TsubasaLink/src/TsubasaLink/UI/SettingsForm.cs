@@ -1,9 +1,10 @@
+using System.Drawing;
 using TsubasaLink.Core;
 using TsubasaLink.Models;
 
 namespace TsubasaLink.UI;
 
-/// <summary>设置：连接模式、传输参数、本地端口、自启与协议关联。</summary>
+/// <summary>Settings (dark theme): Connection Mode / Transport &amp; FEC / Local Ports / System, as cards.</summary>
 public sealed class SettingsForm : Form
 {
     private readonly TrayContext _ctx;
@@ -20,7 +21,6 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _chkAutoStart = new();
     private readonly CheckBox _chkAutoConnect = new();
     private readonly CheckBox _chkProtocol = new();
-    private readonly Label _lblNote = new();
     private readonly Button _btnSave = new();
     private readonly Button _btnCancel = new();
     private readonly Button _btnOpenDir = new();
@@ -28,140 +28,180 @@ public sealed class SettingsForm : Form
     public SettingsForm(TrayContext ctx)
     {
         _ctx = ctx;
-        Text = "设置";
+        Text = "Settings";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(480, 430);
-        Font = new Font("Microsoft YaHei UI", 9F);
+        Theme.Window(this);
+        AutoScaleMode = AutoScaleMode.None;
 
-        int y = 14;
-        var grpMode = new GroupBox
-        {
-            Text = "连接模式",
-            Bounds = new Rectangle(14, y, 452, 78),
-        };
-        _rbTun.AutoCheck = true;
-        _rbTun.Text = "TUN 全局代理（需管理员，应用无需配置）";
-        _rbTun.Location = new Point(12, 24);
-        _rbTun.AutoSize = true;
-        _rbSocks.Text = "SOCKS5/HTTP 本地代理（免提权，浏览器/应用需指向代理）";
-        _rbSocks.Location = new Point(12, 50);
-        _rbSocks.AutoSize = true;
-        grpMode.Controls.AddRange(new Control[] { _rbTun, _rbSocks });
-        Controls.Add(grpMode);
-        y += 92;
+        // DPI 缩放：所有坐标按 96dpi 设计，实际乘以当前缩放因子
+        int S(int v) => Theme.S(v);
+        int W = S(880), H = S(900);
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        W = Math.Min(W, wa.Width - S(40));
+        H = Math.Min(H, wa.Height - S(40));
+        ClientSize = new Size(W, H);
 
-        var grpTune = new GroupBox
+        var content = new Panel
         {
-            Text = "传输与纠错",
-            Bounds = new Rectangle(14, y, 452, 122),
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = Theme.Bg,
+            Padding = new Padding(S(28), S(24), S(28), S(8)),
         };
-        var lbl1 = new Label
-        {
-            AutoSize = true,
-            Text = "并发路径 paths（弱网推荐 4，仅 UDP 传输生效）",
-            Location = new Point(12, 26),
-        };
+        int y = 0;
+        int CardW = S(824);
+
+        // Card 1: Connection mode
+        var c1 = CardPanel("Connection Mode", CardW, S(150));
+        StyleRadio(_rbTun, "TUN Global — all traffic, zero app setup (one UAC prompt per connect)", new Point(S(22), S(60)));
+        StyleRadio(_rbSocks, "SOCKS5/HTTP local proxy — no admin; apps point at 127.0.0.1:port", new Point(S(22), S(104)));
+        c1.Controls.AddRange(new Control[] { _rbTun, _rbSocks });
+        c1.Location = new Point(S(28), y); y += c1.Height + S(18);
+        content.Controls.Add(c1);
+
+        // Card 2: Transport & FEC
+        var c2 = CardPanel("Transport & FEC", CardW, S(196));
+        var l1 = MkLabel("Parallel paths (4 recommended on lossy links; UDP only)", new Point(S(22), S(62)));
         _numPaths.Minimum = 1;
         _numPaths.Maximum = 16;
-        _numPaths.Location = new Point(310, 22);
-        _numPaths.Size = new Size(56, 24);
-        _chkFec.AutoSize = true;
-        _chkFec.Text = "前向纠错 FEC（两端需同时开启，弱网显著提速）";
-        _chkFec.Location = new Point(12, 54);
-        _chkStreams.AutoSize = true;
-        _chkStreams.Text = "TCP 流式承载（需服务端 -streams）";
-        _chkStreams.Location = new Point(12, 78);
-        var lbl2 = new Label
-        {
-            AutoSize = true,
-            Text = "国内直连 (route.domestic)",
-            Location = new Point(12, 104),
-        };
+        _numPaths.Location = new Point(S(620), S(58));
+        _numPaths.Size = new Size(S(72), S(30));
+        StyleNum(_numPaths);
+        var l2 = MkLabel("Direct for country (route.domestic)", new Point(S(22), S(154)));
         _cboDomestic.DropDownStyle = ComboBoxStyle.DropDownList;
         _cboDomestic.Items.AddRange(new object[] { "cn", "none", "jp", "hk", "us", "sg", "de" });
-        _cboDomestic.Location = new Point(310, 100);
-        _cboDomestic.Size = new Size(56, 24);
-        grpTune.Controls.AddRange(new Control[] { lbl1, _numPaths, _chkFec, _chkStreams, lbl2, _cboDomestic });
-        Controls.Add(grpTune);
-        y += 136;
+        _cboDomestic.Location = new Point(S(620), S(150));
+        _cboDomestic.Size = new Size(S(72), S(30));
+        _cboDomestic.FlatStyle = FlatStyle.Flat;
+        _cboDomestic.BackColor = Theme.InputBg;
+        _cboDomestic.ForeColor = Theme.Text;
+        StyleCheck(_chkFec, "Forward error correction — enable on BOTH ends", new Point(S(22), S(102)));
+        StyleCheck(_chkStreams, "TCP as streams (server must run -streams)", new Point(S(22), S(128)));
+        c2.Controls.AddRange(new Control[] { l1, _numPaths, _chkFec, _chkStreams, l2, _cboDomestic });
+        c2.Location = new Point(S(28), y); y += c2.Height + S(18);
+        content.Controls.Add(c2);
 
-        var grpLocal = new GroupBox
-        {
-            Text = "本地端口与地址",
-            Bounds = new Rectangle(14, y, 452, 104),
-        };
-        var lblSocks = new Label { AutoSize = true, Text = "SOCKS 端口", Location = new Point(12, 26) };
+        // Card 3: Local ports & address
+        var c3 = CardPanel("Local Ports & Address", CardW, S(164));
+        var l3 = MkLabel("SOCKS port", new Point(S(22), S(62)));
         _numSocksPort.Minimum = 1;
         _numSocksPort.Maximum = 65535;
-        _numSocksPort.Location = new Point(110, 22);
-        _numSocksPort.Size = new Size(70, 24);
-        var lblCtl = new Label { AutoSize = true, Text = "控制端口", Location = new Point(220, 26) };
+        _numSocksPort.Location = new Point(S(200), S(58));
+        _numSocksPort.Size = new Size(S(100), S(30));
+        StyleNum(_numSocksPort);
+        var l4 = MkLabel("Control port", new Point(S(340), S(62)));
         _numControlPort.Minimum = 1;
         _numControlPort.Maximum = 65535;
-        _numControlPort.Location = new Point(310, 22);
-        _numControlPort.Size = new Size(70, 24);
-        var lblTun = new Label { AutoSize = true, Text = "TUN 本机地址", Location = new Point(12, 60) };
-        _txtTunAddr.Location = new Point(110, 56);
-        _txtTunAddr.Size = new Size(130, 24);
-        var lblTunHint = new Label
-        {
-            AutoSize = true,
-            Text = "链接带 ip= 时以链接为准",
-            ForeColor = Color.DimGray,
-            Location = new Point(250, 60),
-        };
-        grpLocal.Controls.AddRange(new Control[] { lblSocks, _numSocksPort, lblCtl, _numControlPort, lblTun, _txtTunAddr, lblTunHint });
-        Controls.Add(grpLocal);
-        y += 118;
+        _numControlPort.Location = new Point(S(520), S(58));
+        _numControlPort.Size = new Size(S(100), S(30));
+        StyleNum(_numControlPort);
+        var l5 = MkLabel("TUN local address", new Point(S(22), S(120)));
+        _txtTunAddr.Location = new Point(S(200), S(116));
+        _txtTunAddr.Size = new Size(S(180), S(30));
+        Theme.Input(_txtTunAddr);
+        var l6 = MkLabel("link ip= overrides", new Point(S(400), S(120)));
+        l6.Font = Theme.Small;
+        c3.Controls.AddRange(new Control[] { l3, _numSocksPort, l4, _numControlPort, l5, _txtTunAddr, l6 });
+        c3.Location = new Point(S(28), y); y += c3.Height + S(18);
+        content.Controls.Add(c3);
 
-        var grpSys = new GroupBox
-        {
-            Text = "系统集成",
-            Bounds = new Rectangle(14, y, 452, 96),
-        };
-        _chkAutoStart.AutoSize = true;
-        _chkAutoStart.Text = "随 Windows 启动托盘程序";
-        _chkAutoStart.Location = new Point(12, 24);
-        _chkAutoConnect.AutoSize = true;
-        _chkAutoConnect.Text = "启动后自动连接";
-        _chkAutoConnect.Location = new Point(12, 48);
-        _chkProtocol.AutoSize = true;
-        _chkProtocol.Text = "关联 tsubasa:// 协议（浏览器点击链接即唤起导入）";
-        _chkProtocol.Location = new Point(12, 72);
-        grpSys.Controls.AddRange(new Control[] { _chkAutoStart, _chkAutoConnect, _chkProtocol });
-        Controls.Add(grpSys);
-        y += 110;
+        // Card 4: System integration
+        var c4 = CardPanel("System Integration", CardW, S(214));
+        StyleCheck(_chkAutoStart, "Start with Windows (tray only)", new Point(S(22), S(62)));
+        StyleCheck(_chkAutoConnect, "Connect automatically at start", new Point(S(22), S(98)));
+        StyleCheck(_chkProtocol, "Associate tsubasa:// protocol — browser link click-to-import", new Point(S(22), S(134)));
+        var l7 = MkLabel("Changes are saved immediately; parameters apply on the next connect.", new Point(S(22), S(166)));
+        l7.Font = Theme.Small;
+        c4.Controls.AddRange(new Control[] { _chkAutoStart, _chkAutoConnect, _chkProtocol, l7 });
+        c4.Location = new Point(S(28), y); y += c4.Height + S(14);
+        content.Controls.Add(c4);
+        content.AutoScrollMinSize = new Size(CardW + S(56), y);
 
-        _lblNote.AutoSize = true;
-        _lblNote.ForeColor = Color.DimGray;
-        _lblNote.Location = new Point(16, y);
-        _lblNote.MaximumSize = new Size(452, 0);
-        _lblNote.Text = "改动在“保存”后立即写入；连接中的参数将在下次连接生效。";
-        Controls.Add(_lblNote);
-        y += 34;
-
-        _btnSave.Location = new Point(250, y);
-        _btnSave.Size = new Size(100, 32);
-        _btnSave.Text = "保存";
-        _btnSave.Click += async (_, _) => await SaveAsync();
-
-        _btnCancel.Location = new Point(360, y);
-        _btnCancel.Size = new Size(100, 32);
-        _btnCancel.Text = "取消";
-        _btnCancel.Click += (_, _) => Close();
-
-        _btnOpenDir.Location = new Point(14, y);
-        _btnOpenDir.Size = new Size(130, 32);
-        _btnOpenDir.Text = "打开数据目录";
+        // Bottom buttons (docked — never clipped)
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = S(76), BackColor = Theme.Bg };
+        Theme.Button(_btnOpenDir);
+        _btnOpenDir.Text = "Open Data Folder";
+        _btnOpenDir.Size = new Size(S(170), S(46));
+        _btnOpenDir.Location = new Point(S(28), S(14));
         _btnOpenDir.Click += (_, _) =>
             System.Diagnostics.Process.Start("explorer.exe", AppPaths.DataDir);
+        Theme.Button(_btnCancel);
+        _btnCancel.Text = "Close";
+        _btnCancel.Size = new Size(S(120), S(46));
+        _btnCancel.Location = new Point(W - S(268), S(14));
+        _btnCancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        _btnCancel.Click += (_, _) => Close();
+        Theme.Button(_btnSave, primary: true);
+        _btnSave.Text = "Save";
+        _btnSave.Font = Theme.H2;
+        _btnSave.Size = new Size(S(140), S(46));
+        _btnSave.Location = new Point(W - S(140), S(14));
+        _btnSave.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        _btnSave.Click += async (_, _) => await SaveAsync();
+        bottom.Controls.AddRange(new Control[] { _btnOpenDir, _btnCancel, _btnSave });
 
-        Controls.AddRange(new Control[] { _btnSave, _btnCancel, _btnOpenDir });
+        Controls.Add(content);
+        Controls.Add(bottom);
 
         LoadSettings();
     }
+
+    // ── Small builders ────────────────────────────────────────────────────────
+
+    private static Panel CardPanel(string title, int w, int h)
+    {
+        var p = new Panel
+        {
+            Size = new Size(w, h),
+            BackColor = Theme.Surface,
+        };
+        var head = new Label { AutoSize = true, Location = new Point(22, 18), Text = title };
+        Theme.Label(head, Theme.TextDim, Theme.Small);
+        p.Controls.Add(head);
+        return p;
+    }
+
+    private static Label MkLabel(string text, Point loc)
+    {
+        var l = new Label { AutoSize = true, Location = loc, Text = text };
+        Theme.Label(l, Theme.Text, Theme.Base);
+        return l;
+    }
+
+    private static void StyleRadio(RadioButton r, string text, Point loc)
+    {
+        r.AutoSize = true;
+        r.Location = loc;
+        r.Text = text;
+        r.ForeColor = Theme.Text;
+        r.BackColor = Theme.Surface;
+        r.Font = Theme.Base;
+        r.Cursor = Cursors.Hand;
+    }
+
+    private static void StyleCheck(CheckBox c, string text, Point loc)
+    {
+        c.AutoSize = true;
+        c.Location = loc;
+        c.Text = text;
+        c.ForeColor = Theme.Text;
+        c.BackColor = Theme.Surface;
+        c.Font = Theme.Base;
+        c.Cursor = Cursors.Hand;
+    }
+
+    private static void StyleNum(NumericUpDown n)
+    {
+        n.BackColor = Theme.InputBg;
+        n.ForeColor = Theme.Text;
+        n.BorderStyle = BorderStyle.FixedSingle;
+        n.Font = Theme.Base;
+        n.TextAlign = HorizontalAlignment.Center;
+    }
+
+    // ── Load / save ──────────────────────────────────────────────────────────
 
     private void LoadSettings()
     {
@@ -170,7 +210,8 @@ public sealed class SettingsForm : Form
         _numPaths.Value = Math.Clamp(s.Paths, 1, 16);
         _chkFec.Checked = s.Fec;
         _chkStreams.Checked = s.Streams;
-        _cboDomestic.SelectedIndex = _cboDomestic.Items.Contains(s.Domestic) ? _cboDomestic.Items.IndexOf(s.Domestic) : 0;
+        _cboDomestic.SelectedIndex = _cboDomestic.Items.Contains(s.Domestic)
+            ? _cboDomestic.Items.IndexOf(s.Domestic) : 0;
         _numSocksPort.Value = s.SocksPort;
         _numControlPort.Value = s.ControlPort;
         _txtTunAddr.Text = s.TunAddr;
@@ -201,7 +242,7 @@ public sealed class SettingsForm : Form
 
         if (portChanged)
         {
-            // 控制端口变了，换客户端
+            // Control port changed: rebuild the client
             _ctx.RecreateControlClient();
         }
 
@@ -211,7 +252,7 @@ public sealed class SettingsForm : Form
         if (_ctx.State == AppState.Connected && (modeChanged || portChanged))
         {
             Close();
-            if (MessageBox.Show("连接模式/端口已变更，需要重连生效。现在重连吗？", "设置",
+            if (MessageBox.Show("Mode/port changed — reconnect now?", "Settings",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
                 await _ctx.StopAsync();

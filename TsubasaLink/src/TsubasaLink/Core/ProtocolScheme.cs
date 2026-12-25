@@ -16,7 +16,7 @@ public static class ProtocolScheme
     public static void Register()
     {
         using var k = Registry.CurrentUser.CreateSubKey(ClassesKey);
-        k.SetValue(null, "URL:Tsubasa 节点");
+        k.SetValue(null, "URL:Tsubasa Node");
         k.SetValue("URL Protocol", "");
         using var cmd = Registry.CurrentUser.CreateSubKey(ClassesKey + @"\shell\open\command");
         cmd.SetValue(null, $"\"{ExePath}\" \"%1\"");

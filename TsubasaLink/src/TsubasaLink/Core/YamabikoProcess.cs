@@ -28,12 +28,12 @@ public sealed class YamabikoProcess : IDisposable
         message = "";
         if (!AppPaths.CorePresent)
         {
-            message = $"找不到内核 {AppPaths.CoreExe}";
+            message = $"Core not found: {AppPaths.CoreExe}";
             return false;
         }
         if (mode == CoreMode.Tun && !AppPaths.WintunPresent)
         {
-            message = $"缺少 {AppPaths.WintunDll}（TUN 模式必需，应与内核同目录）";
+            message = $"Missing {AppPaths.WintunDll} (required for TUN; must sit beside the core)";
             return false;
         }
 
@@ -58,7 +58,7 @@ public sealed class YamabikoProcess : IDisposable
         {
             _proc?.Dispose();
             _proc = Process.Start(psi);
-            if (_proc == null) { message = "内核启动失败"; return false; }
+            if (_proc == null) { message = "core failed to start"; return false; }
             _proc.EnableRaisingEvents = true;
             _proc.Exited += (_, _) =>
             {
@@ -70,15 +70,15 @@ public sealed class YamabikoProcess : IDisposable
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            // 1223 = 用户在 UAC 弹窗点了“否”
+            // 1223 = user declined the UAC prompt
             message = ex.NativeErrorCode == 1223
-                ? "已取消管理员授权（TUN 全局模式需要提权；或在设置里改用 SOCKS 代理模式）"
-                : $"内核启动失败：{ex.Message}";
+                ? "Administrator authorization cancelled (TUN needs elevation; or switch to SOCKS in Settings)"
+                : $"Core failed to start: {ex.Message}";
             return false;
         }
         catch (Exception ex)
         {
-            message = $"内核启动失败：{ex.Message}";
+            message = $"Core failed to start: {ex.Message}";
             return false;
         }
     }

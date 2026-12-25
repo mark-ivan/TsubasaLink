@@ -8,10 +8,10 @@
     <Nullable>enable</Nullable>
     <AssemblyName>TsubasaLink</AssemblyName>
     <RootNamespace>TsubasaLink</RootNamespace>
-    <AssemblyTitle>翼链 TsubasaLink</AssemblyTitle>
+    <AssemblyTitle>TsubasaLink</AssemblyTitle>
     <Product>TsubasaLink</Product>
     <Version>0.1.0</Version>
-    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- 只带中英文资源，砍掉其余语言目录 -->
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>

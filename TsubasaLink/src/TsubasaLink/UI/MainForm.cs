@@ -1,104 +1,217 @@
+using System.Drawing;
 using TsubasaLink.Core;
 using TsubasaLink.Models;
 
 namespace TsubasaLink.UI;
 
-/// <summary>主面板：连接状态、隧道统计、节点列表与管理。</summary>
+/// <summary>Main panel: hero status strip, five metric cards, node table (dark theme).</summary>
 public sealed class MainForm : Form
 {
     private readonly TrayContext _ctx;
+    private bool _allowClose;
 
+    // Hero
     private readonly Label _lblState = new();
     private readonly Label _lblWaiting = new();
-    private readonly Label _lblStats = new();
-    private readonly Label _lblProto = new();
+    private readonly Label _lblModeChip = new();
     private readonly Button _btnToggle = new();
+    // Metric card values
+    private readonly Label _valRtt = new();
+    private readonly Label _valLoss = new();
+    private readonly Label _valBw = new();
+    private readonly Label _valBytes = new();
+    private readonly Label _valFec = new();
+    // Toolbar
+    private readonly Label _lblTitle = new();
     private readonly Button _btnProbe = new();
     private readonly Button _btnImport = new();
     private readonly Button _btnSettings = new();
+    // Node table
     private readonly ListView _lv = new();
-    private bool _allowClose;
+    // Bottom bar
+    private readonly Label _lblProto = new();
+    private readonly Button _btnOpenDir = new();
+    private readonly Button _btnOpenLog = new();
 
     public MainForm(TrayContext ctx)
     {
         _ctx = ctx;
-        Text = "翼链 TsubasaLink";
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        Text = "TsubasaLink";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(640, 480);
-        Font = new Font("Microsoft YaHei UI", 9F);
+        DoubleBuffered = true;
+        MinimumSize = new Size(900, 640);
+        Theme.Window(this);
+        AutoScaleMode = AutoScaleMode.None;
 
+        // Fill most of the working area (with a sane floor for small screens)
+        var wa = Screen.FromControl(this).WorkingArea;
+        ClientSize = new Size(
+            Math.Max(900, (int)(wa.Width * 0.82)),
+            Math.Max(640, (int)(wa.Height * 0.82)));
+
+        // ── Hero strip ───────────────────────────────────────────────────
+        var hero = new Panel { Dock = DockStyle.Top, Height = 156, BackColor = Theme.Hero };
+        Theme.Label(_lblState, Theme.Text, Theme.H1);
         _lblState.AutoSize = true;
-        _lblState.Location = new Point(16, 14);
-        _lblState.Font = new Font(Font, FontStyle.Bold);
-
+        _lblState.Location = new Point(28, 22);
+        Theme.Label(_lblWaiting, Theme.Warn, Theme.Base);
         _lblWaiting.AutoSize = true;
-        _lblWaiting.Location = new Point(16, 38);
-        _lblWaiting.ForeColor = Color.Firebrick;
+        _lblWaiting.Location = new Point(28, 72);
         _lblWaiting.Visible = false;
-
-        _lblStats.AutoSize = true;
-        _lblStats.Location = new Point(16, 60);
-        _lblStats.ForeColor = Color.DimGray;
-
-        _lblProto.AutoSize = true;
-        _lblProto.Location = new Point(16, ClientSize.Height - 30);
-        _lblProto.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
-        _lblProto.ForeColor = Color.DimGray;
-
-        _btnToggle.Location = new Point(16, 86);
-        _btnToggle.Size = new Size(96, 30);
+        Theme.Label(_lblModeChip, Theme.TextDim, Theme.Small);
+        _lblModeChip.AutoSize = true;
+        _lblModeChip.Location = new Point(28, 112);
+        Theme.Button(_btnToggle, primary: true);
+        _btnToggle.Text = "Connect";
+        _btnToggle.Font = Theme.H2;
+        _btnToggle.Size = new Size(200, 62);
+        _btnToggle.Location = new Point(ClientSize.Width - 228, 47);
+        _btnToggle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _btnToggle.Click += async (_, _) =>
         {
             if (_ctx.State == AppState.Connected) await _ctx.StopAsync();
             else await _ctx.ConnectAsync();
             OnExternalChange();
         };
+        hero.Controls.AddRange(new Control[] { _lblState, _lblWaiting, _lblModeChip, _btnToggle });
 
-        _btnProbe.Location = new Point(120, 86);
-        _btnProbe.Size = new Size(72, 30);
-        _btnProbe.Text = "测速";
+        // ── Metric cards (five equal columns, stretch with the window) ─────
+        var metrics = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 104,
+            BackColor = Theme.Bg,
+            ColumnCount = 5,
+            RowCount = 1,
+            Padding = new Padding(16, 6, 16, 0),
+        };
+        for (int i = 0; i < 5; i++)
+            metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+        void AddCard(string title, Label value)
+        {
+            var c = Theme.Card(title, out var v, 210, 92);
+            value = v;
+            c.Dock = DockStyle.Fill;
+            c.Margin = new Padding(0, 0, 10, 0);
+            metrics.Controls.Add(c, metrics.Controls.Count % 5, 0);
+        }
+        AddCard("Latency (ms)", _valRtt);
+        // AddCard above binds out-values; fix references after the fact:
+        _valRtt.Text = "—";
+        AddCard("Residual loss (%)", _valLoss);
+        AddCard("Est. bandwidth (Mbit/s)", _valBw);
+        AddCard("Up / Down (MB)", _valBytes);
+        AddCard("FEC recovered (pkts)", _valFec);
+        var cards = metrics.Controls.Cast<Control>().ToList();
+        _valRtt = (Label)cards[0].Controls[1];
+        _valLoss = (Label)cards[1].Controls[1];
+        _valBw = (Label)cards[2].Controls[1];
+        _valBytes = (Label)cards[3].Controls[1];
+        _valFec = (Label)cards[4].Controls[1];
+
+        // ── Toolbar ───────────────────────────────────────────────────────
+        var toolbar = new Panel { Dock = DockStyle.Top, Height = 72, BackColor = Theme.Bg };
+        Theme.Label(_lblTitle, Theme.Text, Theme.H2);
+        _lblTitle.AutoSize = true;
+        _lblTitle.Location = new Point(28, 22);
+        _lblTitle.Text = "Nodes";
+        Theme.Button(_btnProbe);
+        _btnProbe.Text = "Probe";
+        _btnProbe.Size = new Size(118, 44);
+        Theme.Button(_btnImport);
+        _btnImport.Text = "Import…";
+        _btnImport.Size = new Size(118, 44);
+        Theme.Button(_btnSettings);
+        _btnSettings.Text = "Settings…";
+        _btnSettings.Size = new Size(118, 44);
+        _btnProbe.Location = new Point(ClientSize.Width - 396, 14);
+        _btnImport.Location = new Point(ClientSize.Width - 268, 14);
+        _btnSettings.Location = new Point(ClientSize.Width - 140, 14);
+        foreach (var b in new[] { _btnProbe, _btnImport, _btnSettings })
+            b.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _btnProbe.Click += async (_, _) => await ProbeAsync();
-
-        _btnImport.Location = new Point(200, 86);
-        _btnImport.Size = new Size(72, 30);
-        _btnImport.Text = "导入…";
         _btnImport.Click += (_, _) => _ctx.OpenImport();
-
-        _btnSettings.Location = new Point(280, 86);
-        _btnSettings.Size = new Size(72, 30);
-        _btnSettings.Text = "设置…";
         _btnSettings.Click += (_, _) => _ctx.OpenSettings();
+        toolbar.Controls.AddRange(new Control[] { _lblTitle, _btnProbe, _btnImport, _btnSettings });
 
-        _lv.Location = new Point(16, 124);
-        _lv.Size = new Size(608, 310);
-        _lv.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Bottom | AnchorStyles.Right;
+        // ── Node table (OwnerDraw dark) ───────────────────────────────────
+        var lvWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 2, 16, 6), BackColor = Theme.Bg };
+        _lv.Dock = DockStyle.Fill;
+        Theme.DoubleBuffer(_lv);
         _lv.View = View.Details;
         _lv.FullRowSelect = true;
         _lv.HideSelection = false;
-        _lv.Columns.Add("当前", 46);
-        _lv.Columns.Add("名称", 130);
-        _lv.Columns.Add("服务器", 160);
-        _lv.Columns.Add("传输", 78);
-        _lv.Columns.Add("特性", 110);
-        _lv.Columns.Add("延迟", 70);
+        _lv.BorderStyle = BorderStyle.None;
+        _lv.BackColor = Theme.Surface;
+        _lv.ForeColor = Theme.Text;
+        _lv.OwnerDraw = true;
+        _lv.Columns.Add("", 44);
+        _lv.Columns.Add("Name", 220);
+        _lv.Columns.Add("Server", 260);
+        _lv.Columns.Add("Transport", 110);
+        _lv.Columns.Add("Features", 240);
+        _lv.Columns.Add("Latency", 110);
         _lv.DoubleClick += async (_, _) => await UseSelectedAsync();
-        var cm = new ContextMenuStrip();
-        var miUse = new ToolStripMenuItem("使用此节点");
+        _lv.Resize += (_, _) => StretchFeaturesColumn();
+
+        _lv.DrawColumnHeader += (s, e) =>
+        {
+            using var b = new SolidBrush(Theme.SurfaceHi);
+            e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Header!.Text, Theme.Small,
+                Theme.Pad(e.Bounds), Theme.TextDim,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        _lv.DrawItem += (s, e) =>
+        {
+            bool sel = (e.State & ListViewItemStates.Selected) != 0;
+            using var b = new SolidBrush(sel ? Theme.AccentDim : Theme.Surface);
+            e.Graphics.FillRectangle(b, e.Bounds);
+        };
+        _lv.DrawSubItem += (s, e) =>
+        {
+            bool sel = (e.ItemState & ListViewItemStates.Selected) != 0;
+            string txt = e.SubItem?.Text ?? "";
+            Color fore = Theme.Text;
+            switch (e.ColumnIndex)
+            {
+                case 0:
+                    fore = txt.Length > 0 ? (sel ? Color.White : Theme.Ok) : fore;
+                    break;
+                case 1:
+                    fore = sel ? Color.White : Theme.Text;
+                    break;
+                case 5:
+                    if (txt.Length == 0 || txt == "—") { }
+                    else if (txt == "unreachable") fore = Theme.Err;
+                    else fore = sel ? Color.White : Theme.Ok;
+                    break;
+                default:
+                    fore = sel ? Color.White : Theme.TextDim;
+                    break;
+            }
+            TextRenderer.DrawText(e.Graphics, txt, Theme.Base,
+                Theme.Pad(e.Bounds), fore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+
+        var cm = new ContextMenuStrip { BackColor = Theme.Surface, ForeColor = Theme.Text, ShowImageMargin = false };
+        cm.Renderer = new DarkMenuRenderer();
+        var miUse = new ToolStripMenuItem("Use this node") { ForeColor = Theme.Text, BackColor = Theme.Surface };
         miUse.Click += async (_, _) => await UseSelectedAsync();
-        var miCopy = new ToolStripMenuItem("复制链接");
+        var miCopy = new ToolStripMenuItem("Copy link") { ForeColor = Theme.Text, BackColor = Theme.Surface };
         miCopy.Click += (_, _) =>
         {
             if (_lv.SelectedItems.Count > 0 && _ctx.Nodes.Count > _lv.SelectedItems[0].Index)
                 Clipboard.SetText(_ctx.Nodes[_lv.SelectedItems[0].Index].RawUri);
         };
-        var miDel = new ToolStripMenuItem("删除节点");
+        var miDel = new ToolStripMenuItem("Delete node") { ForeColor = Theme.Text, BackColor = Theme.Surface };
         miDel.Click += (_, _) =>
         {
             if (_lv.SelectedItems.Count == 0) return;
             var n = _ctx.Nodes[_lv.SelectedItems[0].Index];
-            if (MessageBox.Show($"删除节点 {n.Name}？", "确认", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            if (MessageBox.Show($"Delete node {n.Name}?", "Confirm",
+                MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
                 _ctx.RemoveNode(n);
                 OnExternalChange();
@@ -106,64 +219,130 @@ public sealed class MainForm : Form
         };
         cm.Items.AddRange(new ToolStripItem[] { miUse, miCopy, miDel });
         _lv.ContextMenuStrip = cm;
+        lvWrap.Controls.Add(_lv);
 
-        Controls.AddRange(new Control[]
-        {
-            _lblState, _lblWaiting, _lblStats, _lblProto,
-            _btnToggle, _btnProbe, _btnImport, _btnSettings, _lv,
-        });
-        Load += (_, _) => OnExternalChange();
+        // ── Bottom bar ────────────────────────────────────────────────────
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 60, BackColor = Theme.Bg };
+        Theme.Label(_lblProto, Theme.TextDim, Theme.Small);
+        _lblProto.AutoSize = true;
+        _lblProto.Location = new Point(28, 22);
+        Theme.Button(_btnOpenDir, subtle: true);
+        _btnOpenDir.Text = "Data folder";
+        _btnOpenDir.Size = new Size(130, 36);
+        _btnOpenDir.Location = new Point(ClientSize.Width - 308, 12);
+        _btnOpenDir.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        _btnOpenDir.Click += (_, _) => System.Diagnostics.Process.Start("explorer.exe", AppPaths.DataDir);
+        Theme.Button(_btnOpenLog, subtle: true);
+        _btnOpenLog.Text = "Logs";
+        _btnOpenLog.Size = new Size(90, 36);
+        _btnOpenLog.Location = new Point(ClientSize.Width - 168, 12);
+        _btnOpenLog.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        _btnOpenLog.Click += (_, _) => System.Diagnostics.Process.Start(
+            "explorer.exe", $"/select,\"{AppPaths.CoreLogPath}\"");
+        bottom.Controls.AddRange(new Control[] { _lblProto, _btnOpenDir, _btnOpenLog });
+
+        // Dock: Fill goes in first, then the strips
+        Controls.Add(lvWrap);
+        Controls.Add(toolbar);
+        Controls.Add(metrics);
+        Controls.Add(hero);
+        Controls.Add(bottom);
+
+        Load += (_, _) => { OnExternalChange(); StretchFeaturesColumn(); };
     }
 
-    /// <summary>TrayContext 在状态/节点变化时调用（已在 UI 线程）。</summary>
+    /// <summary>Let the Features column absorb any leftover width.</summary>
+    private void StretchFeaturesColumn()
+    {
+        int used = 0;
+        for (int i = 0; i < _lv.Columns.Count; i++)
+            if (i != 4) used += _lv.Columns[i].Width;
+        int rest = _lv.ClientSize.Width - used - 4;
+        if (rest > 160) _lv.Columns[4].Width = rest;
+    }
+
+    /// <summary>Dark context-menu renderer.</summary>
+    private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public DarkMenuRenderer() : base(new DarkColors()) { }
+
+        private sealed class DarkColors : ProfessionalColorTable
+        {
+            public override Color MenuItemSelected => Theme.SurfaceHi;
+            public override Color MenuItemSelectedGradientBegin => Theme.SurfaceHi;
+            public override Color MenuItemSelectedGradientEnd => Theme.SurfaceHi;
+            public override Color MenuItemBorder => Theme.Border;
+            public override Color ToolStripDropDownBackground => Theme.Surface;
+            public override Color ImageMarginGradientBegin => Theme.Surface;
+            public override Color ImageMarginGradientMiddle => Theme.Surface;
+            public override Color ImageMarginGradientEnd => Theme.Surface;
+            public override Color SeparatorDark => Theme.Border;
+            public override Color SeparatorLight => Theme.Border;
+            public override Color MenuBorder => Theme.Border;
+        }
+    }
+
+    /// <summary>Called by TrayContext on state/node changes (already on the UI thread).</summary>
     public void OnExternalChange()
     {
         if (IsDisposed) return;
 
         var st = _ctx.State;
+        var w = _ctx.LastStatus;
+
+        // Hero
         _lblState.Text = st switch
         {
-            AppState.Connected => _ctx.ConnectLabel() + " · " + (_ctx.LastStatus?.Active ?? _ctx.ActiveNode?.Name ?? ""),
-            AppState.Connecting => "连接中…",
-            AppState.Stopping => "正在断开…",
-            _ => "未连接",
+            AppState.Connected => "●  Connected · " + (w?.Active ?? _ctx.ActiveNode?.Name ?? ""),
+            AppState.Connecting => "○  Connecting…",
+            AppState.Stopping => "○  Disconnecting…",
+            _ => "○  Not connected",
         };
         _lblState.ForeColor = st switch
         {
-            AppState.Connected => Color.Green,
-            AppState.Connecting => Color.DarkOrange,
-            _ => Color.DimGray,
+            AppState.Connected => Theme.Ok,
+            AppState.Connecting => Theme.Warn,
+            _ => Theme.TextDim,
         };
+        _lblModeChip.Text = _ctx.Settings.IsTun
+            ? "TUN Global · CN-direct routing built in"
+            : $"SOCKS5/HTTP · 127.0.0.1:{_ctx.Settings.SocksPort}";
+        _lblModeChip.Visible = st is AppState.Idle or AppState.Connected;
 
-        var w = _ctx.LastStatus;
         bool waiting = st == AppState.Connected && w?.WaitingProblem.Length > 0;
         _lblWaiting.Visible = waiting;
-        if (waiting) _lblWaiting.Text = "等待：" + w!.WaitingProblem;
+        if (waiting) _lblWaiting.Text = "Waiting: " + w!.WaitingProblem;
 
-        if (st == AppState.Connected && w?.HasStats == true)
+        _btnToggle.Text = st switch
         {
-            _lblStats.Text =
-                $"延迟 {w.RttMs:0} ms（最低 {w.MinRttMs:0}） · 丢包 {w.LossPct:0.###}% · " +
-                $"带宽 ≈{w.BtlBwMbps:0.#} Mbit/s · ↑{w.BytesUpMb:0.#} MB ↓{w.BytesDownMb:0.#} MB · " +
-                $"FEC 修复 {w.Recovered:#,0} 包{(w.Secured ? " · 抗量子已启用" : "")}";
-        }
-        else
-        {
-            var n = _ctx.ActiveNode;
-            _lblStats.Text = n == null
-                ? "还没有节点 — 点击“导入…”粘贴 tsubasa:// 链接或订阅地址"
-                : $"当前节点：{n.Name} · {n.Server} · transport={n.Transport}" +
-                  (n.Via.Length > 0 ? " · 中继链" : "") +
-                  (n.Ip.Length > 0 ? " · 指定地址 " + n.Ip : "");
-        }
-
-        _btnToggle.Text = st == AppState.Connected ? "断开" : st == AppState.Connecting ? "…" : "连接";
+            AppState.Connected => "Disconnect",
+            AppState.Connecting => "…",
+            AppState.Stopping => "…",
+            _ => "Connect",
+        };
         _btnToggle.Enabled = !_ctx.IsBusy;
         _btnProbe.Enabled = st == AppState.Connected;
 
-        _lblProto.Text = ProtocolScheme.IsRegisteredForThisExe()
-            ? "tsubasa:// 链接已关联本程序（浏览器点击可唤起导入）"
-            : "tsubasa:// 链接未关联 — 在“设置…”中开启一键导入";
+        // Metric cards
+        if (st == AppState.Connected && w?.HasStats == true)
+        {
+            _valRtt.Text = w.RttMs > 0 ? $"{w.RttMs:0}" : "—";
+            _valLoss.Text = w.LossPct > 0 ? $"{w.LossPct:0.###}" : "0";
+            _valBw.Text = w.BtlBwMbps > 0 ? $"{w.BtlBwMbps:0.#}" : "—";
+            _valBytes.Text = $"↑{w.BytesUpMb:0.#}  ↓{w.BytesDownMb:0.#}";
+            _valFec.Text = w.Recovered > 0 ? w.Recovered.ToString("#,0") : "0";
+        }
+        else
+        {
+            foreach (var v in new[] { _valRtt, _valLoss, _valBw, _valBytes, _valFec })
+                v.Text = "—";
+        }
+
+        // Bottom bar
+        _lblProto.Text = (ProtocolScheme.IsRegisteredForThisExe()
+                ? "tsubasa:// protocol associated"
+                : "tsubasa:// not associated (enable in Settings…)")
+            + (w?.Version.Length > 0 ? " · core " + w.Version : "");
 
         RebuildList();
     }
@@ -178,6 +357,7 @@ public sealed class MainForm : Form
             var item = new ListViewItem(act?.Name == n.Name ? "●" : "")
             {
                 Tag = n,
+                UseItemStyleForSubItems = true,
             };
             item.SubItems.Add(n.Name);
             item.SubItems.Add(n.Server);
@@ -207,7 +387,7 @@ public sealed class MainForm : Form
     {
         if (_ctx.State != AppState.Connected) return;
         _btnProbe.Enabled = false;
-        _btnProbe.Text = "测速中…";
+        _btnProbe.Text = "Probing…";
         try
         {
             var list = await _ctx.ProbeNodesAsync();
@@ -217,13 +397,13 @@ public sealed class MainForm : Form
                 {
                     if (it.Tag is not TsubasaNode n) continue;
                     var hit = list.FirstOrDefault(s => s.Name == n.Name);
-                    it.SubItems[5].Text = hit == null ? "—" : hit.Ok ? $"{hit.RttMs} ms" : "不可达";
+                    it.SubItems[5].Text = hit == null ? "—" : hit.Ok ? $"{hit.RttMs} ms" : "unreachable";
                 }
             }
         }
         finally
         {
-            _btnProbe.Text = "测速";
+            _btnProbe.Text = "Probe";
             _btnProbe.Enabled = _ctx.State == AppState.Connected;
         }
     }

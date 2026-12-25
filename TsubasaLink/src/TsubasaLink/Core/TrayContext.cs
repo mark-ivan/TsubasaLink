@@ -37,7 +37,7 @@ public sealed class TrayContext : ApplicationContext
         old.Dispose();
     }
 
-    public TrayContext(string? startupLink)
+    public TrayContext(string? startupLink, string? demoMode = null)
     {
         AppPaths.EnsureDataDir();
         Settings = AppSettings.Load(AppPaths.SettingsPath);
@@ -53,11 +53,16 @@ public sealed class TrayContext : ApplicationContext
         UpdateMenu();
         StartPipeServer();
 
+        // 调试：直接展示某个窗体（UI 截图/走查用）
+        if (demoMode == "main") OpenMainForm();
+        else if (demoMode == "import") new ImportForm(this).Show();
+        else if (demoMode == "settings") new SettingsForm(this).Show();
+
         if (startupLink is { Length: > 0 })
         {
             _sync.Post(_ => HandleIncomingLink(startupLink), null);
         }
-        else if (Settings.AutoConnect && Nodes.Count > 0)
+        else if (demoMode == null && Settings.AutoConnect && Nodes.Count > 0)
         {
             _sync.Post(async _ => await ConnectAsync(), null);
         }
@@ -145,12 +150,12 @@ public sealed class TrayContext : ApplicationContext
 
         if (State == AppState.Connected)
         {
-            if (Settings.IsTun && await _ctl.SwitchAsync(name))
-            {
-                // 无缝切换成功：内核把新连接走新节点，旧连接原地收尾
-                Balloon("已切换到 " + name, ToolTipIcon.Info);
-                return;
-            }
+        if (Settings.IsTun && await _ctl.SwitchAsync(name))
+        {
+            // Seamless switch: new connections take the new node, old ones finish in place
+            Balloon("Switched to " + name, ToolTipIcon.Info);
+            return;
+        }
             await StopAsync();
             await ConnectAsync();
         }
@@ -167,13 +172,13 @@ public sealed class TrayContext : ApplicationContext
         var node = ActiveNode;
         if (node == null)
         {
-            Balloon("还没有节点 — 请先导入 tsubasa:// 链接", ToolTipIcon.Warning);
+            Balloon("No nodes yet — import a tsubasa:// link", ToolTipIcon.Warning);
             OpenImport();
             return;
         }
         if (!Settings.IsTun && node.Via.Length > 0)
         {
-            Balloon("该节点走中继链（via），仅 TUN 全局模式支持；请在设置里切换模式", ToolTipIcon.Warning);
+            Balloon("This node uses a relay chain (via) — TUN mode only; switch modes in Settings", ToolTipIcon.Warning);
             return;
         }
         var dupErr = TomlConfig.DuplicateNameError(Nodes);
@@ -184,11 +189,11 @@ public sealed class TrayContext : ApplicationContext
         }
         if (!AppPaths.CorePresent)
         {
-            Balloon($"内核缺失：{AppPaths.CoreExe}", ToolTipIcon.Error);
+            Balloon($"Core missing: {AppPaths.CoreExe}", ToolTipIcon.Error);
             return;
         }
 
-        // 每次连接重新生成配置
+        // Regenerate the config on every connect
         try { File.Delete(AppPaths.CoreLogPath); } catch { }
         string toml = Settings.IsTun
             ? TomlConfig.GenerateTun(Settings, Nodes, node)
@@ -209,7 +214,7 @@ public sealed class TrayContext : ApplicationContext
             return;
         }
 
-        // 等内核就绪（TUN 建适配器/装路由需要几秒）
+        // Wait for the core to come up (TUN adapter + routes take a few seconds)
         bool up = false;
         for (int i = 0; i < 60; i++)
         {
@@ -222,7 +227,7 @@ public sealed class TrayContext : ApplicationContext
             await StopCoreOnlyAsync();
             State = AppState.Idle;
             string tail = YamabikoProcess.TailLog(6);
-            Balloon("内核未能就绪" + (tail.Length > 0 ? "\n" + tail : ""), ToolTipIcon.Error, 6000);
+            Balloon("Core not ready" + (tail.Length > 0 ? "\n" + tail : ""), ToolTipIcon.Error, 6000);
             UpdateMenu();
             RefreshMainForm();
             return;
@@ -265,7 +270,7 @@ public sealed class TrayContext : ApplicationContext
                 State = AppState.Idle;
                 LastStatus = null;
                 string tail = YamabikoProcess.TailLog(5);
-                Balloon("内核已退出" + (code != 0 ? $"（代码 {code}）" : "") +
+                Balloon("Core exited" + (code != 0 ? $" (code {code})" : "") +
                         (tail.Length > 0 ? "\n" + tail : ""), ToolTipIcon.Error, 6000);
             }
             UpdateMenu();
@@ -282,10 +287,10 @@ public sealed class TrayContext : ApplicationContext
         if (_tray != null)
         {
             var s = LastStatus;
-            string loss = s.HasStats && s.LossPct > 0 ? $" · 丢{s.LossPct:0.##}%" : "";
+            string loss = s.HasStats && s.LossPct > 0 ? $" · loss {s.LossPct:0.##}%" : "";
             string rtt = s.HasStats && s.RttMs > 0 ? $" · {s.RttMs:0}ms" : "";
             string tip = $"TsubasaLink · {s.Active}{rtt}{loss}";
-            if (s.WaitingProblem.Length > 0) tip = "TsubasaLink · 等待 " + s.WaitingProblem;
+            if (s.WaitingProblem.Length > 0) tip = "TsubasaLink · waiting " + s.WaitingProblem;
             if (tip.Length > 63) tip = tip[..63];
             _tray.Text = tip;
         }
@@ -293,8 +298,8 @@ public sealed class TrayContext : ApplicationContext
     }
 
     public string ConnectLabel() => Settings.IsTun
-        ? "已连接（TUN 全局）"
-        : $"已连接（SOCKS5/HTTP 127.0.0.1:{Settings.SocksPort}）";
+        ? "Connected (TUN global)"
+        : $"Connected (SOCKS5/HTTP 127.0.0.1:{Settings.SocksPort})";
 
     // ── 订阅 ────────────────────────────────────────────────────────────────
 
@@ -318,7 +323,7 @@ public sealed class TrayContext : ApplicationContext
             resp.EnsureSuccessStatusCode();
             var body = await resp.Content.ReadAsStringAsync();
             if (!TsubasaNode.TryParseSubscription(body, out var parsed, out string perr))
-                return (0, "订阅解析失败：" + perr);
+                return (0, "Subscription parse failed: " + perr);
             int added = ImportNodes(parsed, makeActive: false);
             Settings.SubscriptionUrl = url;
             Settings.Save(AppPaths.SettingsPath);
@@ -326,13 +331,13 @@ public sealed class TrayContext : ApplicationContext
         }
         catch (Exception ex)
         {
-            return (0, "订阅获取失败：" + ex.Message);
+            return (0, "Subscription fetch failed: " + ex.Message);
         }
     }
 
     public async Task<(int added, string error)> RefreshSubscriptionAsync() =>
         Settings.SubscriptionUrl.Length == 0
-            ? (0, "没有已保存的订阅地址")
+            ? (0, "No saved subscription URL")
             : await UpdateSubscriptionAsync(Settings.SubscriptionUrl);
 
     // ── 窗口 ────────────────────────────────────────────────────────────────
@@ -373,7 +378,7 @@ public sealed class TrayContext : ApplicationContext
         if (!s.StartsWith("tsubasa://", StringComparison.OrdinalIgnoreCase)) return;
         if (!TsubasaNode.TryParse(s, out var node, out string err))
         {
-            Balloon("链接无效：" + err, ToolTipIcon.Error);
+            Balloon("Invalid link: " + err, ToolTipIcon.Error);
             return;
         }
         int added = ImportNodes(new[] { node }, makeActive: true);
@@ -382,11 +387,11 @@ public sealed class TrayContext : ApplicationContext
         UpdateMenu();
         RefreshMainForm();
         Balloon(added > 0
-            ? $"已导入节点 {node.Name}\n是否立即连接？"
-            : $"节点 {node.Name} 已存在，已设为当前节点", ToolTipIcon.Info, 5000);
+            ? $"Node {node.Name} imported.\nConnect now?"
+            : $"Node {node.Name} already exists — set as current", ToolTipIcon.Info, 5000);
 
         if (added > 0 && State == AppState.Idle &&
-            MessageBox.Show($"已导入节点 {node.Name}。\n\n是否立即连接？", "TsubasaLink",
+            MessageBox.Show($"Node {node.Name} imported.\n\nConnect now?", "TsubasaLink",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
         {
             _ = ConnectAsync();
@@ -426,9 +431,9 @@ public sealed class TrayContext : ApplicationContext
     {
         var menu = new ContextMenuStrip();
 
-        var miMain = new ToolStripMenuItem("主面板(&M)") { Name = "main" };
+        var miMain = new ToolStripMenuItem("Main Panel(&M)") { Name = "main" };
         miMain.Click += (_, _) => OpenMainForm();
-        var miToggle = new ToolStripMenuItem("连接(&C)") { Name = "toggle" };
+        var miToggle = new ToolStripMenuItem("Connect(&C)") { Name = "toggle" };
         miToggle.Click += async (_, _) =>
         {
             if (State == AppState.Connected) await StopAsync();
@@ -436,28 +441,29 @@ public sealed class TrayContext : ApplicationContext
         };
         var sep0 = new ToolStripSeparator();
 
-        var miModeTun = new ToolStripMenuItem("TUN 全局（需管理员）") { Name = "mode_tun" };
-        var miModeSocks = new ToolStripMenuItem("SOCKS 代理（免提权）") { Name = "mode_socks" };
+        var miModeTun = new ToolStripMenuItem("TUN Global (needs admin)") { Name = "mode_tun" };
+        var miModeSocks = new ToolStripMenuItem("SOCKS Proxy (no admin)") { Name = "mode_socks" };
         miModeTun.Click += (_, _) => SetMode("tun");
         miModeSocks.Click += (_, _) => SetMode("socks");
         var sep1 = new ToolStripSeparator();
 
-        var miNodes = new ToolStripMenuItem("节点(&N)") { Name = "nodes" };
+        var miNodes = new ToolStripMenuItem("Nodes(&N)") { Name = "nodes" };
         var sep2 = new ToolStripSeparator();
 
-        var miImport = new ToolStripMenuItem("导入节点…(&I)");
+        var miImport = new ToolStripMenuItem("Import Nodes…(&I)");
         miImport.Click += (_, _) => OpenImport();
-        var miSub = new ToolStripMenuItem("更新订阅(&U)") { Name = "sub" };
+        var miSub = new ToolStripMenuItem("Update Subscription(&U)") { Name = "sub" };
         miSub.Click += async (_, _) =>
         {
             var (added, err) = await RefreshSubscriptionAsync();
-            Balloon(err.Length > 0 ? err : $"订阅已更新：新增 {added} 个节点", err.Length > 0 ? ToolTipIcon.Error : ToolTipIcon.Info);
+            Balloon(err.Length > 0 ? err : $"Subscription updated: {added} new node(s)",
+                err.Length > 0 ? ToolTipIcon.Error : ToolTipIcon.Info);
         };
-        var miSettings = new ToolStripMenuItem("设置(&S)…");
+        var miSettings = new ToolStripMenuItem("Settings(&S)…");
         miSettings.Click += (_, _) => OpenSettings();
         var sep3 = new ToolStripSeparator();
 
-        var miExit = new ToolStripMenuItem("退出(&X)");
+        var miExit = new ToolStripMenuItem("Exit(&X)");
         miExit.Click += async (_, _) => await ExitAsync();
 
         menu.Items.AddRange(new ToolStripItem[]
@@ -499,9 +505,9 @@ public sealed class TrayContext : ApplicationContext
         miToggle.Enabled = !IsBusy;
         miToggle.Text = State switch
         {
-            AppState.Connected => "断开(&D)",
-            AppState.Connecting => "连接中…",
-            _ => "连接(&C)",
+            AppState.Connected => "Disconnect(&D)",
+            AppState.Connecting => "Connecting…",
+            _ => "Connect(&C)",
         };
 
         var miTun = (ToolStripMenuItem)menu.Items.Find("mode_tun", false)[0];
@@ -513,7 +519,7 @@ public sealed class TrayContext : ApplicationContext
         miNodes.DropDownItems.Clear();
         if (Nodes.Count == 0)
         {
-            miNodes.DropDownItems.Add(new ToolStripMenuItem("（无节点 — 先导入）") { Enabled = false });
+            miNodes.DropDownItems.Add(new ToolStripMenuItem("(no nodes — import first)") { Enabled = false });
         }
         else
         {

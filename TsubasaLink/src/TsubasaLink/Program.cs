@@ -10,12 +10,23 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // ── --demo <main|import|settings>：直接展示窗体（UI 走查/截图）──────
+        string? demo = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] != "--demo") continue;
+            demo = i + 1 < args.Length
+                && !args[i + 1].StartsWith('-')
+                && !args[i + 1].StartsWith("tsubasa://", StringComparison.OrdinalIgnoreCase)
+                ? args[i + 1] : "main";
+        }
+
         // ── 调试/自动化命令（不启动 GUI）──────────────────────────────────────
         // 用法:
         //   TsubasaLink.exe --parse-uri "tsubasa://…"
         //   TsubasaLink.exe --print-config [--mode tun|socks] [--active NAME]
         //   TsubasaLink.exe --parse-subscription <file>
-        if (args.Length > 0 && args[0].StartsWith("--"))
+        if (demo == null && args.Length > 0 && args[0].StartsWith("--"))
         {
             Environment.ExitCode = RunDebugCommand(args);
             return;
@@ -42,7 +53,7 @@ internal static class Program
             SynchronizationContext.Current is null
                 ? new System.Windows.Forms.WindowsFormsSynchronizationContext()
                 : SynchronizationContext.Current);
-        using var ctx = new TrayContext(incoming);
+        using var ctx = new TrayContext(incoming, demo);
         Application.Run(ctx);
         GC.KeepAlive(mutex);
     }
@@ -78,7 +89,7 @@ internal static class Program
                     foreach (var u in s.Nodes)
                         if (TsubasaNode.TryParse(u, out var each, out _)) nodes.Add(each);
                     if (nodes.Count == 0)
-                        return PrintParse("ERROR: 设置中没有节点（先导入或在 %APPDATA%\\TsubasaLink\\settings.json 里配置 Nodes）");
+                        return PrintParse("ERROR: no nodes in settings (import one, or set Nodes in %APPDATA%\\TsubasaLink\\settings.json)");
                     var act = s.Active.Length > 0
                         ? nodes.FirstOrDefault(x => x.Name == s.Active) ?? nodes[0]
                         : nodes[0];
@@ -89,7 +100,7 @@ internal static class Program
                 }
 
                 default:
-                    Console.Error.WriteLine("未知命令 " + args[0]);
+                    Console.Error.WriteLine("unknown command " + args[0]);
                     return 2;
             }
         }

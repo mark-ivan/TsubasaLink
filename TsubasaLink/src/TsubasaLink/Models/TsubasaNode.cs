@@ -36,16 +36,16 @@ public sealed class TsubasaNode
         node = new TsubasaNode();
         error = "";
         var s = uri.Trim();
-        if (s.Length == 0) { error = "空链接"; return false; }
+        if (s.Length == 0) { error = "empty link"; return false; }
 
         if (!s.StartsWith("tsubasa://", StringComparison.OrdinalIgnoreCase))
         {
-            error = "不是 tsubasa:// 链接";
+            error = "not a tsubasa:// link";
             return false;
         }
         string rest = s["tsubasa://".Length..];
 
-        // fragment (#名称)
+        // fragment (#name)
         string fragment = "";
         int hash = rest.IndexOf('#');
         if (hash >= 0)
@@ -54,7 +54,7 @@ public sealed class TsubasaNode
             rest = rest[..hash];
         }
 
-        // query (?参数)
+        // query (?params)
         string query = "";
         int qmark = rest.IndexOf('?');
         if (qmark >= 0)
@@ -63,13 +63,13 @@ public sealed class TsubasaNode
             rest = rest[..qmark];
         }
 
-        // authority（忽略其后的 path）
+        // authority (any path after it is ignored)
         string authority = rest;
         int slash = authority.IndexOf('/');
         if (slash >= 0) authority = authority[..slash];
-        if (authority.Length == 0) { error = "缺少服务器地址"; return false; }
+        if (authority.Length == 0) { error = "missing server address"; return false; }
 
-        // userinfo（整个 userinfo 就是密码；Go 用 LastIndex('@')）
+        // userinfo: the whole userinfo is the password (Go uses LastIndex('@'))
         string userinfoRaw = "";
         int at = authority.LastIndexOf('@');
         if (at >= 0)
@@ -85,40 +85,40 @@ public sealed class TsubasaNode
         {
             int close = hostPart.IndexOf(']');
             if (close < 0 || close + 1 >= hostPart.Length || hostPart[close + 1] != ':')
-            { error = "服务器必须是 host:port"; return false; }
+            { error = "server must be host:port"; return false; }
             host = hostPart[..(close + 1)];
             port = hostPart[(close + 2)..];
         }
         else
         {
             int colon = hostPart.LastIndexOf(':');
-            if (colon < 0) { error = "服务器必须是 host:port"; return false; }
+            if (colon < 0) { error = "server must be host:port"; return false; }
             host = hostPart[..colon];
             port = hostPart[(colon + 1)..];
         }
-        if (host.Length == 0 || port.Length == 0) { error = "服务器必须是 host:port"; return false; }
+        if (host.Length == 0 || port.Length == 0) { error = "server must be host:port"; return false; }
         if (!int.TryParse(port, out int pn) || pn <= 0 || pn > 0xFFFF)
-        { error = $"端口 {port} 无效"; return false; }
+        { error = $"invalid port {port}"; return false; }
 
-        // 密码: userinfo 整体（%XX 解码，'+' 不转空格）
+        // password: whole userinfo, %XX-decoded, '+' untouched
         if (userinfoRaw.Length > 0)
         {
             if (!PercentDecode(userinfoRaw, plusToSpace: false, out string pw))
-            { error = "密码中的 % 转义无效"; return false; }
+            { error = "invalid % escape in password"; return false; }
             node.Password = pw;
         }
         if (!PercentDecode(host, plusToSpace: false, out string hostDec))
-        { error = "主机名中的 % 转义无效"; return false; }
+        { error = "invalid % escape in host"; return false; }
         node.Server = hostDec + ":" + pn;
 
-        // 查询参数
+        // query parameters
         foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             int eq = pair.IndexOf('=');
             string kRaw = eq >= 0 ? pair[..eq] : pair;
             string vRaw = eq >= 0 ? pair[(eq + 1)..] : "";
-            if (!PercentDecode(kRaw, true, out string k)) { error = "参数名转义无效"; return false; }
-            if (!PercentDecode(vRaw, true, out string v)) { error = "参数值转义无效"; return false; }
+            if (!PercentDecode(kRaw, true, out string k)) { error = "invalid % escape in parameter name"; return false; }
+            if (!PercentDecode(vRaw, true, out string v)) { error = "invalid % escape in parameter value"; return false; }
             switch (k)
             {
                 case "transport": node.Transport = v.ToLowerInvariant(); break;
@@ -130,25 +130,25 @@ public sealed class TsubasaNode
             }
         }
 
-        // 名称
+        // name
         if (!PercentDecode(fragment, plusToSpace: false, out string frag))
-        { error = "节点名转义无效"; return false; }
+        { error = "invalid % escape in node name"; return false; }
         node.Name = frag.Length > 0 ? frag : node.Server;
 
-        // 校验（与 Go 一致）
+        // Validation (mirrors the Go implementation)
         if (node.Transport.Length == 0) node.Transport = "udp";
         switch (node.Transport)
         {
             case "udp": case "tcp": case "faketcp": case "faketcp-auto": break;
-            default: error = $"transport={node.Transport} 无效"; return false;
+            default: error = $"invalid transport={node.Transport}"; return false;
         }
         if (node.Via.Length > 0 && node.Transport == "tcp")
-        { error = "via 是中继链（承载 UDP 数据报），不能配合 transport=tcp"; return false; }
+        { error = "via is a relay chain (carries UDP datagrams); not with transport=tcp"; return false; }
 
         switch (node.ObfsPrefix)
         {
             case "": case "none": case "tls": break;
-            default: error = $"obfs={node.ObfsPrefix} 无效"; return false;
+            default: error = $"invalid obfs={node.ObfsPrefix}"; return false;
         }
         node.Obfs = node.ObfsPrefix.Length > 0 && node.ObfsPrefix != "none";
 
@@ -159,17 +159,17 @@ public sealed class TsubasaNode
             case "quic":
             case "tls":
                 if (node.Sni.Length == 0)
-                { error = $"look={node.Look} 需要 sni（要伪装访问的站点名）"; return false; }
+                { error = $"look={node.Look} needs sni (the site name to ask for)"; return false; }
                 string[] allowed = node.Look == "quic"
                     ? new[] { "udp", "faketcp-auto" }
                     : new[] { "tcp", "faketcp" };
                 if (!allowed.Contains(node.Transport))
-                { error = $"look={node.Look} 只适用于 transport={string.Join("/", allowed)}"; return false; }
+                { error = $"look={node.Look} is only for transport={string.Join("/", allowed)}"; return false; }
                 if (node.Obfs)
-                { error = $"look={node.Look} 取代混淆的位置，链接不能两者都有"; return false; }
+                { error = $"look={node.Look} takes the place of obfuscation; the link has both"; return false; }
                 break;
             default:
-                error = $"look={node.Look} 无效"; return false;
+                error = $"invalid look={node.Look}"; return false;
         }
 
         node.RawUri = s;
@@ -201,9 +201,9 @@ public sealed class TsubasaNode
             if (!TryParse(line, out var n, out error)) return false;
             nodes.Add(n);
             if (nodes.Count > MaxSubscriptionNodes)
-            { error = $"订阅节点数超过上限 {MaxSubscriptionNodes}"; return false; }
+            { error = $"subscription exceeds the node limit of {MaxSubscriptionNodes}"; return false; }
         }
-        if (nodes.Count == 0) { error = "正文中没有 tsubasa:// 节点"; return false; }
+        if (nodes.Count == 0) { error = "no tsubasa:// nodes found in body"; return false; }
         return true;
     }
 
