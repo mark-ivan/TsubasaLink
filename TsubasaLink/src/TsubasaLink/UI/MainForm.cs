@@ -237,13 +237,16 @@ public sealed class MainForm : Form
         };
         _lv.DrawItem += (s, e) =>
         {
-            bool sel = (e.State & ListViewItemStates.Selected) != 0;
+            // Item.Selected is the single source of truth: the e.State flags
+            // of DrawItem and the e.ItemState flags of DrawSubItem can disagree
+            // on repaint paths after a rebuild, mixing white text with a light row.
+            bool sel = e.Item.Selected;
             using var b = new SolidBrush(sel ? Theme.Accent : Theme.Surface);
             e.Graphics.FillRectangle(b, e.Bounds);
         };
         _lv.DrawSubItem += (s, e) =>
         {
-            bool sel = (e.ItemState & ListViewItemStates.Selected) != 0;
+            bool sel = e.Item.Selected;
             // Hot-tracking / partial invalidation repaints single cells without
             // DrawItem — each cell must paint its own background or text smears.
             using (var bg = new SolidBrush(sel ? Theme.Accent : Theme.Surface))
@@ -643,6 +646,21 @@ public sealed class MainForm : Form
         {
             await _ctx.UseNodeAsync(n.Name);
             OnExternalChange();
+            ReselectByName(n.Name);
+        }
+    }
+
+    /// <summary>Re-select the row of the node just used (rebuild clears selection).</summary>
+    private void ReselectByName(string name)
+    {
+        foreach (ListViewItem it in _lv.Items)
+        {
+            if (it.Tag is TsubasaNode x && x.Name == name)
+            {
+                it.Selected = true;
+                it.Focused = true;
+                break;
+            }
         }
     }
 
