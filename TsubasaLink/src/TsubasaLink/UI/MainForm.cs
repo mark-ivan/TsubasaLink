@@ -415,6 +415,23 @@ public sealed class MainForm : Form
         };
     }
 
+    /// <summary>App version plus the exe's build time — identifies stale binaries.</summary>
+    private static string BuildStamp
+    {
+        get
+        {
+            string v = System.Reflection.Assembly.GetExecutingAssembly()
+                .GetName().Version?.ToString() ?? "0.0.0";
+            if (v.EndsWith(".0")) v = v[..^2];
+            try
+            {
+                var t = File.GetLastWriteTime(Path.Combine(AppContext.BaseDirectory, "TsubasaLink.exe"));
+                return $"v{v} · built {t:MM-dd HH:mm}";
+            }
+            catch { return $"v{v}"; }
+        }
+    }
+
     /// <summary>Center the window on the current screen (called on every tray re-show).</summary>
     public void CenterOnScreen()
     {
@@ -513,9 +530,11 @@ public sealed class MainForm : Form
                 v.Text = "—";
         }
 
-        // Bottom bar
-        _lblProto.Text = (ProtocolScheme.IsRegisteredForThisExe()
-                ? "tsubasa:// protocol associated"
+        // Bottom bar — always show the app build stamp first, so a stale
+        // binary is identifiable at a glance.
+        _lblProto.Text = BuildStamp + " · " +
+            (ProtocolScheme.IsRegisteredForThisExe()
+                ? "tsubasa:// associated"
                 : "tsubasa:// not associated (enable in Settings…)")
             + (w?.Version.Length > 0 ? " · core " + w.Version : "");
 
