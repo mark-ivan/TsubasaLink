@@ -59,6 +59,19 @@ public sealed class TrayContext : ApplicationContext
             OpenMainForm();
             _sync.Post(_ => _mainForm?.DemoSelectSecondRow(), null);
         }
+        else if (demoMode == "reopen")
+        {
+            // Reproduce the user path: show, select a row, hide to tray, re-show.
+            OpenMainForm();
+            _sync.Post(async _ =>
+            {
+                _mainForm?.DemoSelectSecondRow();
+                await Task.Delay(600);
+                _mainForm?.Hide();
+                await Task.Delay(600);
+                OpenMainForm();
+            }, null);
+        }
         else if (demoMode == "import") new ImportForm(this).Show();
         else if (demoMode == "settings") new SettingsForm(this).Show();
 

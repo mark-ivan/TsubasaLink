@@ -432,11 +432,20 @@ public sealed class MainForm : Form
         }
     }
 
-    /// <summary>Center the window on the current screen (called on every tray re-show).</summary>
+    /// <summary>Center the window on the current screen (every show transition).</summary>
     public void CenterOnScreen()
     {
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        // Any path that makes the panel visible centers it: tray re-show,
+        // restore from a minimized state, first show. The restore path
+        // otherwise snaps back to the old off-screen position.
+        if (Visible) CenterOnScreen();
     }
 
     /// <summary>Demo hook: select a non-active row to show selection styling in screenshots.</summary>
