@@ -39,6 +39,12 @@ public sealed class MainForm : Form
     private readonly Button _btnQuit = new();
     private string? _selectedName;
     private string _listFp = "";
+    // Selected-node action strip (mirror of the row context menu)
+    private readonly Label _lblSelNode = new();
+    private readonly Button _btnUse = new();
+    private readonly Button _btnConnectSel = new();
+    private readonly Button _btnStop = new();
+    private readonly Button _btnDeleteSel = new();
 
     private static readonly Font BaseBold = new(Theme.Base.FontFamily, Theme.Base.Size, FontStyle.Bold);
 
@@ -195,6 +201,23 @@ public sealed class MainForm : Form
         _lv.Columns.Add("Features", 240);
         _lv.Columns.Add("Latency", 110);
         _lv.DoubleClick += async (_, _) => await UseSelectedAsync();
+        // Right-click must select the row under the cursor (WinForms does not
+        // do it by itself) — otherwise context actions hit the wrong node.
+        _lv.MouseDown += (s, e) =>
+        {
+            if (e.Button != MouseButtons.Right) return;
+            var hit = _lv.HitTest(e.Location);
+            if (hit.Item != null)
+            {
+                if (!hit.Item.Selected)
+                {
+                    foreach (ListViewItem it in _lv.SelectedItems) it.Selected = false;
+                    hit.Item.Selected = true;
+                }
+                _selectedName = hit.Item.Tag is TsubasaNode hn ? hn.Name : null;
+                UpdateDynamicLabels();
+            }
+        };
         _lv.SelectedIndexChanged += (_, _) =>
         {
             _selectedName = _lv.SelectedItems.Count > 0 && _lv.SelectedItems[0].Tag is TsubasaNode n
@@ -251,19 +274,30 @@ public sealed class MainForm : Form
 
         var cm = new ContextMenuStrip { BackColor = Theme.Surface, ForeColor = Theme.Text, ShowImageMargin = false };
         cm.Renderer = new DarkMenuRenderer();
-        var miUse = new ToolStripMenuItem("Use this node") { ForeColor = Theme.Text, BackColor = Theme.Surface };
+        ToolStripItem Mi(string text) => new ToolStripMenuItem(text)
+        { ForeColor = Theme.Text, BackColor = Theme.Surface };
+        var miUse = Mi("Use this node");
         miUse.Click += async (_, _) => await UseSelectedAsync();
-        var miCopy = new ToolStripMenuItem("Copy link") { ForeColor = Theme.Text, BackColor = Theme.Surface };
+        var miConnect = Mi("Connect this node");
+        miConnect.Click += async (_, _) =>
+        {
+            if (SelectedNode() is not { } n) return;
+            await _ctx.UseNodeAsync(n.Name);
+            if (_ctx.State == AppState.Idle) await _ctx.ConnectAsync();
+            OnExternalChange();
+        };
+        var miStop = Mi("Stop connection");
+        miStop.Click += async (_, _) => { await _ctx.StopAsync(); OnExternalChange(); };
+        var miSep = new ToolStripSeparator();
+        var miCopy = Mi("Copy link");
         miCopy.Click += (_, _) =>
         {
-            if (_lv.SelectedItems.Count > 0 && _ctx.Nodes.Count > _lv.SelectedItems[0].Index)
-                Clipboard.SetText(_ctx.Nodes[_lv.SelectedItems[0].Index].RawUri);
+            if (SelectedNode() is { } n) Clipboard.SetText(n.RawUri);
         };
-        var miDel = new ToolStripMenuItem("Delete node") { ForeColor = Theme.Text, BackColor = Theme.Surface };
+        var miDel = Mi("Delete node");
         miDel.Click += (_, _) =>
         {
-            if (_lv.SelectedItems.Count == 0) return;
-            var n = _ctx.Nodes[_lv.SelectedItems[0].Index];
+            if (SelectedNode() is not { } n) return;
             if (MessageBox.Show($"Delete node {n.Name}?", "Confirm",
                 MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
@@ -271,7 +305,11 @@ public sealed class MainForm : Form
                 OnExternalChange();
             }
         };
-        cm.Items.AddRange(new ToolStripItem[] { miUse, miCopy, miDel });
+        cm.Items.AddRange(new ToolStripItem[] { miUse, miConnect, miStop, miSep, miCopy, miDel });
+        cm.Opening += (_, _) =>
+        {
+            miStop.Enabled = _ctx.State is AppState.Connected or AppState.Connecting;
+        };
         _lv.ContextMenuStrip = cm;
         lvWrap.Controls.Add(_lv);
 
@@ -301,11 +339,58 @@ public sealed class MainForm : Form
         _btnQuit.Click += async (_, _) => await _ctx.ExitAppAsync();
         bottom.Controls.AddRange(new Control[] { _lblProto, _btnQuit, _btnOpenDir, _btnOpenLog });
 
+        // ── Selected-node action strip ──────────────────────────────────
+        var actionStrip = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = Theme.Bg };
+        Theme.Label(_lblSelNode, Theme.TextDim, Theme.Base);
+        _lblSelNode.AutoSize = true;
+        _lblSelNode.Location = new Point(28, 18);
+        _lblSelNode.Text = "Selected: —";
+        Theme.Button(_btnUse);
+        _btnUse.Text = "Use";
+        _btnUse.Size = new Size(96, 38);
+        _btnUse.Location = new Point(320, 10);
+        Theme.Button(_btnConnectSel, primary: true);
+        _btnConnectSel.Text = "Connect";
+        _btnConnectSel.Size = new Size(118, 38);
+        _btnConnectSel.Location = new Point(428, 10);
+        Theme.Button(_btnStop);
+        _btnStop.Text = "Stop";
+        _btnStop.Size = new Size(96, 38);
+        _btnStop.Location = new Point(558, 10);
+        Theme.Button(_btnDeleteSel);
+        _btnDeleteSel.Text = "Delete";
+        _btnDeleteSel.Size = new Size(96, 38);
+        _btnDeleteSel.Location = new Point(666, 10);
+        _btnUse.Click += async (_, _) => await UseSelectedAsync();
+        _btnConnectSel.Click += async (_, _) =>
+        {
+            if (SelectedNode() is not { } n) return;
+            await _ctx.UseNodeAsync(n.Name);
+            if (_ctx.State == AppState.Idle) await _ctx.ConnectAsync();
+            OnExternalChange();
+        };
+        _btnStop.Click += async (_, _) => { await _ctx.StopAsync(); OnExternalChange(); };
+        _btnDeleteSel.Click += (_, _) =>
+        {
+            if (SelectedNode() is not { } n) return;
+            if (MessageBox.Show($"Delete node {n.Name}?", "Confirm",
+                MessageBoxButtons.YesNo) == DialogResult.Yes)
+            {
+                _ctx.RemoveNode(n);
+                OnExternalChange();
+            }
+        };
+        actionStrip.Controls.AddRange(new Control[]
+        {
+            _lblSelNode, _btnUse, _btnConnectSel, _btnStop, _btnDeleteSel,
+        });
+
         // Dock: Fill goes in first, then the strips
         Controls.Add(lvWrap);
         Controls.Add(toolbar);
         Controls.Add(metrics);
         Controls.Add(hero);
+        Controls.Add(actionStrip);
         Controls.Add(bottom);
 
         Load += (_, _) => { OnExternalChange(); StretchFeaturesColumn(); };
@@ -410,12 +495,21 @@ public sealed class MainForm : Form
 
         // Rebuild only when the node set actually changed — the 2s status
         // poll used to wipe the row selection every tick.
-        string fp = string.Join("|", _ctx.Nodes.Select(n => n.Name + "=" + n.RawUri));
+        string fp = (_ctx.ActiveNode?.Name ?? "") + "|" +
+            string.Join("|", _ctx.Nodes.Select(n => n.Name + "=" + n.RawUri));
         if (fp != _listFp)
         {
             _listFp = fp;
             RebuildList();
         }
+    }
+
+    /// <summary>The node of the selected row (right-click keeps it in sync too).</summary>
+    private TsubasaNode? SelectedNode()
+    {
+        if (_lv.SelectedItems.Count > 0 && _lv.SelectedItems[0].Tag is TsubasaNode n) return n;
+        if (_selectedName is { } name) return _ctx.Nodes.FirstOrDefault(x => x.Name == name);
+        return null;
     }
 
     /// <summary>Hero button and mode segment, refreshed on state and selection changes.</summary>
@@ -440,6 +534,17 @@ public sealed class MainForm : Form
         _btnModeTun.ForeColor = tun ? Color.White : Theme.TextDim;
         _btnModeSocks.BackColor = !tun ? Theme.AccentDim : Theme.Surface;
         _btnModeSocks.ForeColor = !tun ? Color.White : Theme.TextDim;
+
+        // Selected-node strip
+        var selNode = SelectedNode();
+        _lblSelNode.Text = selNode == null
+            ? "Selected: —"
+            : "Selected: " + selNode.Name + (_ctx.ActiveNode?.Name == selNode.Name ? "  (active)" : "");
+        bool connected = _ctx.State is AppState.Connected or AppState.Connecting or AppState.Stopping;
+        _btnUse.Enabled = selNode != null;
+        _btnConnectSel.Enabled = selNode != null && !connected;
+        _btnStop.Enabled = connected;
+        _btnDeleteSel.Enabled = selNode != null;
     }
 
     void RebuildList()

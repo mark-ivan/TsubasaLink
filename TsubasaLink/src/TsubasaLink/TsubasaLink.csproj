@@ -10,7 +10,7 @@
     <RootNamespace>TsubasaLink</RootNamespace>
     <AssemblyTitle>TsubasaLink</AssemblyTitle>
     <Product>TsubasaLink</Product>
-    <Version>0.1.2</Version>
+    <Version>0.1.3</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- 只带中英文资源，砍掉其余语言目录 -->
