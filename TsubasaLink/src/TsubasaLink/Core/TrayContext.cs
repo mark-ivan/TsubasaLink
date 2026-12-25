@@ -134,6 +134,27 @@ public sealed class TrayContext : ApplicationContext
         return added;
     }
 
+    /// <summary>
+    /// 重命名节点：改写链接的 #fragment（保持 URL 转义一致），同步 Active。
+    /// 重名返回 false（yamabiko 拒绝同名节点）。
+    /// </summary>
+    public bool RenameNode(TsubasaNode n, string newName)
+    {
+        newName = newName.Trim();
+        if (newName.Length == 0 || newName.Contains('#')) return false;
+        if (Nodes.Any(x => x.Name == newName && x.RawUri != n.RawUri)) return false;
+        string baseUri = n.RawUri.Split('#')[0];
+        string newUri = baseUri + "#" + Uri.EscapeDataString(newName);
+        int idx = Settings.Nodes.FindIndex(u => u == n.RawUri);
+        if (idx < 0) return false;
+        Settings.Nodes[idx] = newUri;
+        if (Settings.Active == n.Name) Settings.Active = newName;
+        Settings.Save(AppPaths.SettingsPath);
+        ReloadNodes();
+        UpdateMenu();
+        return true;
+    }
+
     public void RemoveNode(TsubasaNode n)
     {
         Settings.Nodes.RemoveAll(u => u == n.RawUri);

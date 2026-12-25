@@ -44,6 +44,7 @@ public sealed class MainForm : Form
     private readonly Button _btnUse = new();
     private readonly Button _btnConnectSel = new();
     private readonly Button _btnStop = new();
+    private readonly Button _btnRenameSel = new();
     private readonly Button _btnDeleteSel = new();
 
     private static readonly Font BaseBold = new(Theme.Base.FontFamily, Theme.Base.Size, FontStyle.Bold);
@@ -294,6 +295,8 @@ public sealed class MainForm : Form
         {
             if (SelectedNode() is { } n) Clipboard.SetText(n.RawUri);
         };
+        var miRename = Mi("Rename…");
+        miRename.Click += (_, _) => RenameSelected();
         var miDel = Mi("Delete node");
         miDel.Click += (_, _) =>
         {
@@ -305,7 +308,7 @@ public sealed class MainForm : Form
                 OnExternalChange();
             }
         };
-        cm.Items.AddRange(new ToolStripItem[] { miUse, miConnect, miStop, miSep, miCopy, miDel });
+        cm.Items.AddRange(new ToolStripItem[] { miUse, miConnect, miStop, miSep, miCopy, miRename, miDel });
         cm.Opening += (_, _) =>
         {
             miStop.Enabled = _ctx.State is AppState.Connected or AppState.Connecting;
@@ -357,10 +360,15 @@ public sealed class MainForm : Form
         _btnStop.Text = "Stop";
         _btnStop.Size = new Size(96, 38);
         _btnStop.Location = new Point(558, 10);
+        Theme.Button(_btnRenameSel);
+        _btnRenameSel.Text = "Rename";
+        _btnRenameSel.Size = new Size(110, 38);
+        _btnRenameSel.Location = new Point(666, 10);
+        _btnRenameSel.Click += (_, _) => RenameSelected();
         Theme.Button(_btnDeleteSel);
         _btnDeleteSel.Text = "Delete";
         _btnDeleteSel.Size = new Size(96, 38);
-        _btnDeleteSel.Location = new Point(666, 10);
+        _btnDeleteSel.Location = new Point(788, 10);
         _btnUse.Click += async (_, _) => await UseSelectedAsync();
         _btnConnectSel.Click += async (_, _) =>
         {
@@ -382,7 +390,7 @@ public sealed class MainForm : Form
         };
         actionStrip.Controls.AddRange(new Control[]
         {
-            _lblSelNode, _btnUse, _btnConnectSel, _btnStop, _btnDeleteSel,
+            _lblSelNode, _btnUse, _btnConnectSel, _btnStop, _btnRenameSel, _btnDeleteSel,
         });
 
         // Dock: Fill goes in first, then the strips
@@ -504,6 +512,60 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>Rename the selected node (rewrites the link's #name).</summary>
+    private void RenameSelected()
+    {
+        if (SelectedNode() is not { } n) return;
+        string? input = ShowInputDialog("Rename node", $"Rename \"{n.Name}\" to:", n.Name);
+        if (string.IsNullOrWhiteSpace(input)) return;
+        if (!_ctx.RenameNode(n, input.Trim()))
+        {
+            MessageBox.Show($"Cannot rename to \"{input.Trim()}\" — empty, contains '#', " +
+                "or another node already has that name.", "Rename",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        _selectedName = input.Trim();
+        OnExternalChange();
+    }
+
+    /// <summary>Small themed input dialog. Returns null on cancel.</summary>
+    private static string? ShowInputDialog(string title, string label, string initial)
+    {
+        int S(int v) => Theme.S(v);
+        string? result = null;
+        using var f = new Form
+        {
+            Text = title,
+            FormBorderStyle = FormBorderStyle.FixedSingle,
+            MaximizeBox = false,
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(S(420), S(196)),
+            BackColor = Theme.Bg,
+            ForeColor = Theme.Text,
+            Font = Theme.Base,
+            AutoScaleMode = AutoScaleMode.None,
+        };
+        var lbl = new Label { AutoSize = true, Location = new Point(S(24), S(24)), Text = label };
+        Theme.Label(lbl, Theme.TextDim);
+        var txt = new TextBox { Location = new Point(S(24), S(60)), Width = S(372) };
+        Theme.Input(txt);
+        txt.Text = initial;
+        txt.SelectionStart = 0;
+        txt.SelectionLength = initial.Length;
+        var ok = new Button { Text = "OK", Size = new Size(S(110), S(42)), Location = new Point(S(184), S(120)) };
+        Theme.Button(ok, primary: true);
+        ok.DialogResult = DialogResult.OK;
+        var cancel = new Button { Text = "Cancel", Size = new Size(S(110), S(42)), Location = new Point(S(306), S(120)) };
+        Theme.Button(cancel);
+        cancel.DialogResult = DialogResult.Cancel;
+        f.Controls.AddRange(new Control[] { lbl, txt, ok, cancel });
+        f.AcceptButton = ok;
+        f.CancelButton = cancel;
+        if (f.ShowDialog() == DialogResult.OK) result = txt.Text;
+        return result;
+    }
+
     /// <summary>The node of the selected row (right-click keeps it in sync too).</summary>
     private TsubasaNode? SelectedNode()
     {
@@ -544,6 +606,7 @@ public sealed class MainForm : Form
         _btnUse.Enabled = selNode != null;
         _btnConnectSel.Enabled = selNode != null && !connected;
         _btnStop.Enabled = connected;
+        _btnRenameSel.Enabled = selNode != null;
         _btnDeleteSel.Enabled = selNode != null;
     }
 
