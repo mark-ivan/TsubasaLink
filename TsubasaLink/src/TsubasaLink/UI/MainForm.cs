@@ -240,13 +240,13 @@ public sealed class MainForm : Form
             // Item.Selected is the single source of truth: the e.State flags
             // of DrawItem and the e.ItemState flags of DrawSubItem can disagree
             // on repaint paths after a rebuild, mixing white text with a light row.
-            bool sel = e.Item.Selected;
+            bool sel = e.Item is { Selected: true };
             using var b = new SolidBrush(sel ? Theme.Accent : Theme.Surface);
             e.Graphics.FillRectangle(b, e.Bounds);
         };
         _lv.DrawSubItem += (s, e) =>
         {
-            bool sel = e.Item.Selected;
+            bool sel = e.Item is { Selected: true };
             // Hot-tracking / partial invalidation repaints single cells without
             // DrawItem — each cell must paint its own background or text smears.
             using (var bg = new SolidBrush(sel ? Theme.Accent : Theme.Surface))
