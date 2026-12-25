@@ -16,13 +16,13 @@ Uninstall:
 sudo systemctl disable --now tsubasa-tun && sudo rm -f /etc/systemd/system/tsubasa-tun.service && sudo rm -rf /etc/tsubasa /usr/local/bin/tsubasa-tun && sudo systemctl daemon-reload
 ```
 
-Options: `--peers 3` (one link per client) · `--port 15300-15307` (client auto-picks the best flows) · `--look-site www.bing.com` (QUIC disguise) · `--password '...'` (auto-generated if omitted)
+Options: `--peers 3` (one link per client) · `--port 15300-15307` (client auto-picks the best flows) · `--faketcp` (server also listens fake-TCP, for links that scrub UDP) · `--look-site www.bing.com` (QUIC disguise) · `--password '...'` (auto-generated if omitted)
 
 The script installs the official core, enables a systemd service, and prints your `tsubasa://` link. Open UDP 15300 in your cloud security list and firewall, then hand the link to the client.
 
 ## Client (Windows)
 
-1. Run `TsubasaLink.exe` — a tray icon appears.
+1. Download the Windows build from **[Releases](https://github.com/mark-ivan/TsubasaLink/releases)**, unzip, run `TsubasaLink.exe` — a tray icon appears.
 2. Tray → **Import Nodes…** → paste the link → **Import Links** → **Connect** (TUN mode asks for admin once).
 3. Done. Switch nodes via tray → **Nodes**; everything else lives in **Settings…**.
 
